@@ -1,0 +1,1202 @@
+<!doctype html>
+<!-- =====================================================================
+     活動報名中心：後台
+       index.html               你自己用的後台（要登入）
+       index.html?e=活動代碼    現成的報名頁，沒有做活動網頁也能用
+       index.html?t=代碼        來的人自己的入場券
+       index.html?s=一串亂碼    給主辦單位看的，或給志工用的
+       index.html?c=一串亂碼    貼在門口，來的人自己報到
+     資料庫的網址寫在 signup.js 最上面，這個檔不用設定。
+     ===================================================================== -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#00463c">
+<meta name="apple-mobile-web-app-title" content="報名中心">
+<title>活動報名中心</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2300463c'/%3E%3Cpath d='M9 17l5 5 10-12' fill='none' stroke='%23e4f5c4' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+:root{--pine:#00463c;--leaf:#00594b;--lime:#e4f5c4;--coral:#c43d22;--blush:#ffe8e1;--ink:#10201c;--dim:#4b5b55;--line:#d9e0dc;--edge:#7b8a84;--soft:#f3f6f1}
+*{box-sizing:border-box}
+body{margin:0;background:var(--soft);color:var(--ink);font:16px/1.6 'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif}
+a{color:var(--leaf)}p{margin:0}h1,h2{margin:0;line-height:1.3}h1{font-size:clamp(26px,3vw,34px)}h2{font-size:20px}
+button,input,select{font:inherit;color:inherit}button,select,summary{cursor:pointer}
+:focus-visible{outline:3px solid #1b8f78;outline-offset:2px}
+small{font-size:14px;font-weight:400}.dim{color:var(--dim)}.n{font-family:'Inter Tight','Noto Sans TC',sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
+.line{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.wide{justify-content:space-between}.grow{flex:1 1 200px}.nowrap{white-space:nowrap}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* 版面：電腦左邊是活動清單，手機和窄視窗改成上面一條 */
+.app{display:grid;grid-template-columns:272px minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:0;height:100vh;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#3f8374 #0000;padding:18px 12px;background:var(--pine);color:#fff;display:flex;flex-direction:column;gap:4px}
+.side>b{display:flex;align-items:center;gap:10px;padding:4px 10px 16px;font-size:18px}.side p{padding:14px 10px 4px;font-size:14px;color:#b9d2c8}
+.side a,.side button,.side summary{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;padding:6px 10px;border:0;border-radius:10px;background:none;color:#fff;text-align:left;text-decoration:none;line-height:1.35}
+.side a:hover,.side button:hover,.side summary:hover{background:#0b5a4d}.side a[aria-current]{background:var(--lime);color:var(--pine);font-weight:700}
+.side a i{width:44px;font-style:normal;font-size:15px}.side a span{flex:1;min-width:0}.side a small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.side em,.tabs em{padding:1px 9px;border-radius:12px;background:#ff8a70;color:#3a0d02;font-size:14px;font-style:normal;font-weight:700}
+.top{display:none;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:var(--pine);color:#fff}.top b,.top a{display:flex;align-items:center;gap:8px;color:#fff;text-decoration:none;min-height:44px;white-space:nowrap}
+.top select{min-width:0;flex:0 1 260px;height:44px;padding:0 10px;border:1px solid #6fa295;border-radius:10px;background:#0b5a4d;color:#fff;font-weight:700}
+.pad{padding:24px clamp(16px,2.6vw,36px) 48px;display:flex;flex-direction:column;gap:20px;max-width:1320px}
+
+/* 按鈕和格子 */
+.btn{min-height:46px;padding:0 16px;border:1.5px solid #aebbb4;border-radius:10px;background:#fff;color:var(--ink);font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}.btn:hover{border-color:var(--leaf)}
+.btn.go{border-color:var(--leaf);background:var(--leaf);color:#fff}.btn.lime{border-color:var(--lime);background:var(--lime);color:var(--pine)}.btn.big{min-height:54px;padding:0 24px;font-size:18px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{min-height:42px;padding:0 15px;border:1.5px solid #aebbb4;border-radius:21px;background:#fff;font-weight:700;white-space:nowrap}.chip[aria-pressed=true]{border-color:var(--pine);background:var(--pine);color:#fff}
+.in,.f input,.f select{height:48px;padding:0 14px;border:1.5px solid #9caaa3;border-radius:10px;background:#fff}.f{display:flex;flex-direction:column;gap:4px;font-weight:700}.f input,.f select{width:100%;font-weight:400}
+.state{height:42px;padding:0 12px;border:0;border-radius:21px;background:var(--lime);color:var(--pine);font-weight:700}.state.full,.state.closed{background:var(--ink);color:#fff}
+input[type=checkbox]{width:22px;height:22px;margin:0;flex:none;accent-color:var(--leaf)}
+.box{padding:22px;border:1px solid var(--line);border-radius:16px;background:#fff;display:flex;flex-direction:column;gap:14px;min-width:0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(400px,100%),1fr));gap:20px;align-items:start}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:14px}
+.addr{display:block;padding:12px 14px;border-radius:10px;background:var(--soft);font:15px/1.6 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+
+/* 總覽 */
+.hero{padding:30px clamp(16px,2.6vw,36px);background:var(--pine);color:#fff}.hero>div{max-width:1248px;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:24px 60px}
+.hero h1{font-size:clamp(30px,4vw,44px);line-height:1.2}.hero p{margin:4px 0 16px;color:#cfe3da}
+.bars{flex:1 1 290px;max-width:460px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-items:end;text-align:center;font-size:14px;color:#cfe3da}.bars b{color:#fff;font-size:16px}.bars i{display:block;margin:2px 0 6px;border-radius:5px;background:#3f8374}.bars div:last-child i{background:var(--lime)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:18px}
+.card{position:relative;container-type:inline-size;display:grid;grid-template-columns:auto 1fr auto;gap:12px 14px;align-items:start}.card:hover{border-color:var(--leaf)}.card>a.all{position:absolute;inset:0;border-radius:16px}.card .up{position:relative}.card .state{height:36px;padding:0 4px 0 10px;font-size:14px}.card .right{display:grid;gap:6px;justify-items:end;font-size:15px;color:var(--dim)}
+.date{min-width:62px;padding:8px 6px;border-radius:12px;background:var(--lime);color:var(--pine);text-align:center;font-size:14px;line-height:1.3}.date b{display:block;font-size:21px}
+.card .count{grid-column:1/3;align-self:end}.card .count b{font-size:42px;line-height:1.1}.spark{display:flex;align-items:flex-end;gap:3px;height:44px;align-self:end}.spark i{width:7px;border-radius:2px;background:#a9c6bc}.spark i:last-child{background:var(--leaf)}
+.card .foot{grid-column:1/-1}.hot{display:flex;align-items:center;justify-content:space-between;min-height:46px;padding:0 14px;border-radius:10px;background:var(--blush);color:#8f2a13;font-weight:700;text-decoration:none}.hot.done{background:var(--soft);color:var(--ink);font-weight:400}.hot.done span{color:var(--leaf);font-weight:700}.hot.now{background:var(--lime);color:var(--pine)}
+.more{display:grid;place-items:center;min-height:150px;border:2px dashed #aebbb4;border-radius:16px;color:var(--leaf);font-size:18px;font-weight:700;text-decoration:none}.more:hover{border-color:var(--leaf);background:#fff}
+
+/* 一場活動：上面是重點數字和四個分頁 */
+.head{padding:24px clamp(16px,2.6vw,36px) 0;background:var(--pine);color:#fff;display:flex;flex-direction:column;gap:16px}.head p,.head .dim{color:#cfe3da}
+.nums{margin:0;display:flex;flex-wrap:wrap;gap:12px 44px}.nums dt{font-size:14px;color:#cfe3da}.nums dd{margin:0;font-size:26px;line-height:1.25}.nums dd small{color:#cfe3da}
+.tabs{display:flex;gap:4px}.tabs :is(a,button){display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border:0;border-radius:12px 12px 0 0;background:none;color:#fff;text-decoration:none;font-weight:700}.tabs :is(a,button):hover{background:#0b5a4d}.tabs [aria-current]{background:var(--soft);color:var(--pine)}.tabs svg{display:none}
+
+/* 名單：像 Excel 的表格、一人一張的卡片 */
+.book{border:1px solid #b7c3bc;border-radius:12px;overflow:hidden;background:#fff}.scroll{overflow:auto;max-height:74vh}.none{padding:34px 20px;text-align:center;color:var(--dim)}.total{padding:10px 16px;border-top:1px solid var(--line);background:var(--soft);font-weight:700}
+.sheet{border-collapse:separate;border-spacing:0;width:100%;font-size:15px}
+.sheet th,.sheet td{height:48px;padding:0 11px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.sheet thead th{position:sticky;top:0;z-index:2;height:auto;padding:0;background:#e9f0ea;border-bottom:2px solid var(--pine)}.sheet thead button{width:100%;padding:7px 11px;border:0;background:none;text-align:left;font-weight:700;line-height:1.35}.sheet thead small{display:block;color:var(--dim)}.sheet thead button:hover{background:var(--lime)}
+.sheet tbody th{min-width:44px;background:var(--soft);color:var(--dim);font-weight:400;text-align:center}.sheet tbody tr:hover td{background:#f7fbf2}
+.sheet .num{text-align:right}.sheet .dot{text-align:center;color:var(--leaf);font-size:20px}.sheet .long{max-width:280px;overflow:hidden;text-overflow:ellipsis}
+.sheet td[data-do]{cursor:text}.sheet td[data-do]:hover{box-shadow:inset 0 0 0 2px #9cc4b6}.sheet td input{width:100%;min-width:110px;height:38px;margin:0 -6px;padding:0 6px;border:2px solid var(--leaf);border-radius:6px}
+.link{padding:0;border:0;background:none;font-weight:700;color:var(--leaf);text-decoration:underline;text-underline-offset:4px}
+.mark{height:36px;padding:0 10px;border:0;border-radius:18px;font-weight:700}.mark.new{background:var(--blush);color:#8f2a13}.mark.called{background:#dfe9fb;color:#1d3f86}.mark.ok{background:#d8f1df;color:#00533a}.mark.off{background:#e3e8e5;color:#48544f}
+.quick{display:flex;align-items:center;gap:6px}.quick small{color:#1d3f86}.asked .quick small{display:none}.quick button{min-height:36px;padding:0 12px;border:1.5px solid #aebbb4;border-radius:18px;background:#fff;font-weight:700}.quick button:first-child{border-color:#8fcbb0;background:#d8f1df;color:#00533a}.quick button:hover{border-color:var(--leaf)}.each{flex-wrap:nowrap;padding-top:10px;border-top:1px solid var(--line)}.each>span:first-child{flex:none;min-width:72px;font-weight:700}.each>.quick,.each>.mark{flex:1}.few .quick{flex:1 1 200px}.people .mark.less{flex:none;width:auto;background:#fff;border:1.5px solid #aebbb4}
+.people{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:14px}.people li{padding:16px;gap:12px;justify-content:space-between}.people b{font-size:21px}.people .btn{flex:1;padding:0 8px;white-space:nowrap}.people .quick button{flex:1;min-height:46px;border-radius:23px}.people .mark{height:46px;width:100%;border-radius:23px;padding:0 16px}
+
+/* 通知、報到 */
+.meter{display:flex;height:16px;border-radius:8px;background:#dfe6e1;overflow:hidden}.meter i{background:var(--leaf)}.meter i.b{background:#8fbdaf}.meter i.c{background:#e9b3a4}
+.key{display:flex;flex-wrap:wrap;gap:4px 20px}.key span::before{content:'';display:inline-block;width:12px;height:12px;margin-right:7px;border-radius:3px;background:var(--dot)}
+.people li.came{background:#e8f6ec;border-color:#9fd3b3}.people .btn.big{font-size:19px}.people li .mark.n{width:auto;background:#fff;border:1.5px solid #aebbb4}
+textarea{width:100%;min-height:150px;padding:12px 14px;border:1.5px solid #9caaa3;border-radius:10px;font:inherit;resize:vertical}
+.scan{position:relative;padding:0}.scan video{display:block;width:100%;max-height:60vh;object-fit:cover;background:#000}.scan p{padding:18px;font-size:22px;font-weight:700;text-align:center}.scan p.yes{background:#0b7a4b;color:#fff}.scan p.no{background:var(--coral);color:#fff}.scan .btn{margin:14px 0 18px 18px}
+
+/* 成果 */
+.step{display:grid;grid-template-columns:86px minmax(0,1fr) 76px 140px;align-items:center;gap:12px}.step>div{height:30px;border-radius:8px;background:var(--soft);overflow:hidden}.step i{display:block;height:30px;border-radius:8px;background:var(--leaf)}.step b{font-size:22px;text-align:right}.step span{font-size:15px;color:var(--dim)}
+.tbl{border-collapse:collapse;width:100%}.tbl th,.tbl td{padding:12px 10px 12px 0;border-bottom:1px solid var(--line);text-align:right;font-weight:400}.tbl :is(th,td):first-child{text-align:left}.tbl thead th{padding-top:0;font-size:14px;color:var(--dim)}.tbl tr:last-child>*{border-bottom:0}
+.tip{padding:14px 16px;border-radius:12px;background:var(--lime);color:var(--pine);font-weight:700}
+.days{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:8px;align-items:end;text-align:center;font-size:14px;color:var(--dim)}.days u{display:flex;align-items:flex-end;border-radius:5px;background:#cfe0d8;overflow:hidden}.days i{width:100%;background:var(--leaf)}.days b{display:block;color:var(--leaf)}
+
+/* 連結、設定 */
+.shared{padding:16px;border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;gap:12px}.shared.off{background:var(--soft);color:var(--dim)}.shared label{display:flex;align-items:center;gap:6px;font-size:15px}.shared :is(input,select){height:40px;padding:0 8px;border:1px solid #b7c3bc;border-radius:8px;background:#fff;max-width:170px}
+.tick{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 14px;border:1.5px solid #b7c3bc;border-radius:10px;cursor:pointer}.tick:has(:checked){border-color:var(--leaf);background:var(--lime)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:24px;align-items:start}.split aside{position:sticky;top:20px}.split aside>b{display:block;margin-bottom:10px}.split .ec{border:1px solid var(--line)}
+.save{position:sticky;bottom:0;z-index:3;margin:0 -4px;padding:12px 4px;background:linear-gradient(#0000,var(--soft) 30%)}
+summary{padding:8px 0;font-weight:700}
+
+/* 小視窗、訊息、置中的卡片 */
+.gate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--pine)}.gate.light{background:var(--soft);align-items:flex-start}.gate>*{width:100%;max-width:560px}
+.gate>form,.ask{max-width:420px;padding:30px 28px;border-radius:16px;background:#fff;display:flex;flex-direction:column;gap:16px}.say{font-weight:700;color:var(--coral)}.say:empty{display:none}
+dialog{width:min(520px,calc(100vw - 24px));max-height:92vh;padding:0;border:0;border-radius:16px}dialog::backdrop{background:rgba(0,40,34,.6)}dialog:has(.ask){width:min(420px,calc(100vw - 24px))}.ask{white-space:pre-line}.ask img{width:100%;image-rendering:pixelated}
+#toast{position:fixed;right:24px;bottom:24px;z-index:9;max-width:calc(100vw - 24px);display:flex;align-items:center;gap:16px;padding:12px 20px;border-radius:14px;background:var(--ink);color:#fff;font-weight:700;box-shadow:0 8px 30px rgba(0,0,0,.28)}#toast:empty{display:none}#toast.bad{background:var(--coral)}#toast button{min-height:40px;padding:0 14px;border:0;border-radius:10px;background:var(--lime);color:var(--pine);font-weight:700}
+.busy{opacity:.55;pointer-events:none;transition:opacity .2s .2s}#print{display:none}
+
+@container(max-width:390px){.card .what{grid-column:2/-1}.card .right{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}}   /* 卡片窄的時候，活動名稱自己一行才不會斷掉 */
+@media(max-width:1080px){.split{grid-template-columns:minmax(0,1fr)}.split aside{position:static}}
+@media(max-width:980px){.app{display:block}.side{display:none}.top{display:flex}.top select{flex:1 1 200px;font-size:18px}.hero{padding-top:14px}.head{padding-top:12px}.head h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.head .wide{flex-wrap:nowrap}.host .head h1{position:static;width:auto;height:auto;clip-path:none}}
+@media(max-width:700px){
+  .head{padding-bottom:16px}.nums{display:grid;grid-template-columns:repeat(4,auto);gap:8px 14px;justify-content:space-between}.nums dt{font-size:13px}.nums dd{font-size:20px}.nums dd small{display:none}
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;gap:0;padding-bottom:env(safe-area-inset-bottom);background:#fff;border-top:1px solid var(--line)}.tabs :is(a,button){flex:1;flex-direction:column;gap:0;min-height:58px;padding:0;border-radius:0;color:var(--dim);font-size:14px}.tabs [aria-current]{background:none;color:var(--pine);box-shadow:inset 0 3px var(--pine)}.tabs :is(a,button):hover{background:none}.tabs svg{display:block}.tabs em{position:absolute;margin:-22px 0 0 38px;padding:0 6px;font-size:12px}
+  .event{padding-bottom:110px}.event .save{bottom:58px}.pc{display:none!important}.line>.btn:not(.big){padding:0 13px}.head p{font-size:15px}.chips.one{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:0 16px}.step{grid-template-columns:74px minmax(0,1fr) 60px}.step span:last-child:not(:empty){grid-column:2/-1;margin-top:-10px}
+  #toast{left:12px;right:12px;bottom:74px;justify-content:space-between}
+}
+@media print{   /* 簽到表 */
+  body>*:not(#print){display:none!important}#print{display:block;font-size:15px}#print table{width:100%;border-collapse:collapse;margin-top:12px}
+  #print th,#print td{height:36px;padding:0 8px;border:1px solid #000;text-align:left}#print tr{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<dialog id="box"></dialog>
+<div id="toast" role="status"></div>
+<div id="print"></div>
+<script src="signup.js"></script>
+<script>
+'use strict';
+const EC = window.EventCenter;
+
+/* ========== 1. 小工具 ========== */
+const $ = (s, el = document) => el.querySelector(s);
+const box = $('#box');
+
+// 畫面一律用 h`...` 來寫。放進去的文字會自動變成安全的文字，別人在姓名欄亂打程式碼也不會執行
+class Html { constructor(s) { this.s = s; } }
+const esc = c => '&#' + c.charCodeAt(0) + ';';
+const safe = x => x instanceof Html ? x.s : Array.isArray(x) ? x.map(safe).join('') : x == null || x === false ? '' : String(x).replace(/[&<>"']/g, esc);
+const h = (text, ...values) => new Html(text.reduce((all, t, i) => all + safe(values[i - 1]) + t));
+
+// 時間和數字
+const tw = d => new Date(+new Date(d) + 288e5).toISOString();                 // 換成台灣時間
+const today = () => tw(Date.now()).slice(0, 10);
+const plus = (day, n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);   // 往後幾天
+const ago = n => plus(today(), -n);
+const md = s => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;                       // 2027-01-09 → 1/9
+const week = s => `${md(s)}（${'日一二三四五六'[new Date(s).getUTCDay()]}）`;   // → 1/9（六）
+const at = d => md(tw(d)) + ' ' + tw(d).slice(11, 16);                        // → 1/9 14:05
+const full = d => tw(d).slice(0, 16).replace('T', ' ');                       // Excel 裡用的完整時間
+const stay = n => (n >= 60 ? Math.floor(n / 60) + ' 分 ' : '') + n % 60 + ' 秒';
+const tel = p => /^09\d\d.{3}\d{3}$/.test(p) ? `${p.slice(0, 4)}-${p.slice(4, 7)}-${p.slice(7)}` : p;
+const sum = (list, f) => list.reduce((n, x) => n + f(x), 0);
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+const letter = i => (i > 25 ? 'A' : '') + String.fromCharCode(65 + i % 26);   // 第幾欄 → A、B、C
+const hours = e => (e.start_time || e.time || '').slice(0, 5) + (e.end_time || e.end ? '–' + (e.end_time || e.end).slice(0, 5) : '');
+const info = e => `${week(e.day)}${hours(e)}${e.place ? '，' + e.place : ''}`;
+const daysTo = e => Math.round((Date.parse(e.day) - Date.parse(today())) / 864e5);   // 還有幾天，今天是 0，辦完了是負的
+const soon = e => daysTo(e) >= 0 && daysTo(e) <= e.ask_days;                           // 開始問會不會來了。前幾天問，每一場自己選
+const left = e => daysTo(e) > 0 ? `還有 ${daysTo(e)} 天` : daysTo(e) ? '已經辦完' : '就是今天';
+const names = list => list.map(r => r.name).join('、');
+const slips = rows => new Set(rows.map(r => r.lead || r.id)).size;                     // 幾筆：一起報名的幾個人算一筆
+const groups = rows => {                                                               // 一起報名的人放在一起，第一位排最前面
+  const m = new Map();
+  [...rows].sort((a, b) => a.id - b.id).forEach(r => { const k = r.lead || r.id; if (m.has(k)) m.get(k).push(r); else m.set(k, [r]); });
+  return m;
+};
+const party = r => D.party.get(r.lead || r.id) || [r];                                 // 他和一起報名的人
+const oldNo = r => r.code || ((r.src || {}).id || '').split('#')[0];                   // 原本在試算表裡的報名編號
+const from = r => r.source + (r.source === 'FB 廣告' && r.version ? '，' + r.version : '');
+const here = location.origin + location.pathname.replace('index.html', '');
+
+// 選單裡的字，想改說法改這裡
+const STATUS = { new: '還沒問', called: '等回覆', ok: '確定會來', off: '不來了' };
+const STATE = { open: '報名中', full: '已額滿', closed: '停止報名' };
+const RULE = { day: '活動前一天晚上 12 點', start: '活動開始時', hand: '我自己關' };
+const STEP = ['看過網頁', '按下報名', '開始填表', '送出報名', '到場'];
+const PAGE = { link: '連結', list: '名單', tell: '通知', door: '報到', sum: '成果', set: '設定' };   // 每一場活動都是這六格，照先後順序
+const WAYS = [   // 網址要貼在哪裡。流量紀錄就是靠它認出從哪裡來的
+  { t: 'FB 廣告', utm: 'fb', medium: 'paid_social', ver: true },
+  { t: 'FB 貼文', utm: 'fb', medium: 'social' },
+  { t: 'LINE 群組', utm: 'line', medium: 'group' },
+  { t: 'Threads', utm: 'threads' },
+  { t: '海報', utm: 'poster' }
+];
+const ASKS = [   // 新增活動時可以勾的題目，想多一題就多寫一行。each 是一起報名的每一位都要回答
+  { q: '幾個人來', kind: 'people' },
+  { q: '每一位的姓名和電話', kind: 'mate', must: true },
+  { q: 'Email', kind: 'email', hint: '入場券和提醒會寄到這裡' },
+  { q: '職業', must: true, each: true, hint: '例如：上班族、退休、家管' },
+  { q: '孩子姓名', must: true },
+  { q: '年級', must: true, options: ['一年級', '二年級', '三年級', '四年級', '五年級', '六年級'] },
+  { q: '就讀學校' },
+  { q: 'LINE ID', hint: '方便通知您' },
+  { q: '備註', kind: 'memo', hint: '有需要再填' }
+];
+const TELL = {   // 三種通知。簡訊和 Email 用同一份內容，每一場都可以在「通知」裡改
+  ok: { t: '報名完成', when: '報名完成就自動寄', auto: true, text: '〔姓名〕您好，您已經報名「〔活動〕」，一共 〔人數〕 人。\n時間：〔時間〕\n地點：〔地點〕\n這是您的入場券，請留著：〔連結〕' },
+  ask: { t: '會不會來', when: '時間到了自動寄', auto: true, text: '〔姓名〕您好，〔時間〕「〔活動〕」在〔地點〕，請問您會來嗎？會來請回1，不能來請回2，或按：〔連結〕' },
+  thanks: { t: '活動後謝謝', when: '活動隔天自動寄給有來的人', auto: false, text: '〔姓名〕您好，謝謝您來參加「〔活動〕」，希望很快再見到您。' }
+};
+const tellOf = (e, k) => ({ auto: TELL[k].auto, text: TELL[k].text, ...(e.tell || {})[k] });
+const newTell = () => Object.fromEntries(Object.keys(TELL).map(k => [k, tellOf({}, k)]));
+const whenOf = (e, k) => k === 'ask' ? `活動前 ${e.ask_days} 天自動寄` : TELL[k].when;
+const fill = (text, e, r, g = r.lead ? [r] : party(r).filter(x => x === r || x.status !== 'off')) => text.replace(/〔(.+?)〕/g, (all, k) => ({ 姓名: names(g), 人數: sum(g, x => x.people), 活動: e.name, 時間: week(e.day) + e.start_time.slice(0, 5), 地點: e.place, 連結: `${here}?t=${r.key}` })[k] ?? all);
+
+
+/* ========== 2. 登入與資料 ========== */
+const D = { events: [], shares: [], signups: [], visits: [], set: {}, party: new Map(), host: null };   // 從資料庫拿回來的資料，set 是系統設定，party 是誰跟誰一起報名
+const S = {                                                                  // 現在畫面的狀態
+  page: 'home', ev: '', tab: '', q: '', only: 'all', src: '', sort: -1, down: true, max: 500, msg: '', split: 0,
+  view: innerWidth < 700 ? 'cards' : 'sheet', way: 0, ver: '第一版', seats: 50, log: false, form: {}
+};
+const now = () => D.events.find(e => e.code === S.ev);   // 現在在看的那場活動
+
+const saved = () => { try { return JSON.parse(localStorage.ec_login || sessionStorage.ec_login || 'null'); } catch { return null; } };
+let me = saved(), renewing;
+function keep(d, long) {   // long：記住我
+  me = { access_token: d.access_token, refresh_token: d.refresh_token };
+  try { (long ?? localStorage.ec_login ? localStorage : sessionStorage).ec_login = JSON.stringify(me); } catch {}   // 瀏覽器不給存就算了，關掉要重新登入
+}
+function leave() { me = null; localStorage.removeItem('ec_login'); sessionStorage.removeItem('ec_login'); }
+const renew = () => renewing ||= (async () => {      // 登入一小時會過期，自動換一張新的
+  const s = saved();
+  if (!s) return false;
+  if (s.access_token !== me.access_token) { me = s; return true; }   // 別的分頁已經換好了，直接用
+  const r = await EC.send('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: me.refresh_token });
+  if (r.ok) keep(r.data);
+  return r.ok;
+})().finally(() => { renewing = null; });
+
+// 跟資料庫要東西，例如 db('GET', 'signups?event=eq.0313-27')、db('PATCH', 'signups?id=eq.5', { memo: '吃素' })
+async function db(method, path, body) {
+  const go = () => EC.send(method, '/rest/v1/' + path, body, me && me.access_token);
+  let r = await go();
+  for (let n = 0; r.status === 401 && n < 2 && await renew(); n++) r = await go();
+  if (r.status === 401) { leave(); draw(); throw new Error('登入過期了，請再登入一次'); }
+  if (!r.ok) throw new Error(r.status === 409 ? '還有報名資料，不能這樣改' : (r.data && r.data.message) || '資料庫沒有回應');
+  return r.data;
+}
+async function all(path, most = 1e5) {   // 資料庫一次最多給 1000 列，超過就分幾次拿
+  const out = [];
+  let page;
+  do { page = await db('GET', `${path}&limit=1000&offset=${out.length}`); out.push(...page); } while (page.length === 1000 && out.length < most);
+  return out;
+}
+async function load() {
+  D.at = Date.now();
+  if (S.page === 'team') {   // 志工的畫面，只拿得到這一場
+    const r = await EC.call('share_view', { link: S.key, pass: S.pass });
+    if (r.ok) teamData(r); else Object.assign(S, { page: 'host', ev: '' }), D.host = r;
+    return;
+  }
+  let list;
+  [D.events, D.shares, list] = await Promise.all([db('GET', 'events?select=*,stats,event_state&order=day,start_time'), db('GET', 'shares?order=created_at.desc'), db('GET', 'settings?order=name')]);
+  D.set = Object.fromEntries(list.map(x => [x.name, x.value]));
+  if (D.set.site !== here && (!D.set.site || here.startsWith('https:'))) await setting('site', here);   // 記住後台的網址，寄出去的入場券連結要用
+  for (const x of D.events.filter(x => !x.tell.ask)) await db('PATCH', 'events?code=eq.' + x.code, { tell: x.tell = newTell() });   // 資料庫先放好的活動，補上通知的內容
+  const e = now();
+  D.signups = e ? await all(`signups?event=eq.${e.code}&order=id.desc`) : [];
+  D.party = groups(D.signups);
+  D.visits = e && S.log ? await all(`visits?event=eq.${e.code}&bot=is.false&order=created_at.desc`, 5000) : [];
+}
+function teamData(r) { D.events = [r.event]; D.signups = r.signups; D.party = groups(D.signups); D.set = { helper_seen: r.helper_seen }; }
+async function setting(name, value) { await db('PATCH', 'settings?name=eq.' + name, { value }); D.set[name] = value; }
+const helperOn = () => !!D.set.helper_seen && Date.now() - new Date(D.set.helper_seen) < 36e5;   // 寄信小幫手一小時內來過，就是還在工作
+const save = async (id, patch) => {   // 改一筆報名。志工沒有登入，走志工專用的那條路
+  if (S.page !== 'team') return db('PATCH', 'signups?id=eq.' + id, patch);
+  const r = await EC.call('team', { link: S.key, pass: S.pass, who: id, patch });
+  if (!r.ok) throw new Error(r.message);
+};
+async function refresh() {   // 自己更新：報到和志工的畫面 15 秒一次，其他一分鐘一次。正在打字、開著小視窗的時候不打擾
+  const el = document.activeElement, team = S.page === 'team', wait = team || S.page === 'door' ? 13e3 : 55e3;
+  const busy = document.hidden || !(me || team) || !(team || S.page === 'home' || S.page in PAGE) || S.page === 'set' || $('dialog[open]') || (/INPUT|SELECT|TEXTAREA/.test(el.tagName) && !(el.dataset.in === 'q' && !S.typing));
+  if (busy || Date.now() - (D.at || Date.now()) < wait) return;
+  const old = new Map(D.events.map(e => [e.code, e.stats.signups]));
+  await load();
+  const more = sum(D.events, e => Math.max(0, e.stats.signups - (old.get(e.code) ?? e.stats.signups)));
+  draw();
+  if (more && !team) toast(`剛剛多了 ${more} 筆報名`);
+}
+
+
+/* ========== 3. 像 Excel 的表格 ========== */
+// 每一欄寫成 { t:標題, v:資料, s:畫面上的字, x:Excel 裡的字, h:要特別畫的樣子, c:樣式 }
+// 畫面、排序、下載的 Excel 都用同一份，想多一欄就多寫一個
+const dot = n => ({ t: STEP[n], v: r => +(r.step > n), s: r => r.step > n && '●', x: r => r.step > n ? '●' : '', c: 'dot' });
+const visitCols = [
+  { t: '時間', v: r => r.created_at, s: r => at(r.created_at), x: r => full(r.created_at) },
+  { t: '從哪裡來', v: from },
+  { t: '裝置', v: r => r.device },
+  { t: '停留多久', v: r => r.seconds, s: r => stay(r.seconds), x: r => stay(r.seconds) },
+  dot(0), dot(1), dot(2), dot(3)
+];
+function signupCols(questions, rows, mine) {   // mine：是你自己的後台，可以改。k 是資料庫的欄位，有寫 k 的格子點一下就能改
+  const asked = questions.filter(q => !['people', 'memo', 'email'].includes(q.kind)).map(q => q.q), has = k => rows.some(r => r[k] != null && r[k] !== '');
+  const all = [...new Set([...asked, ...rows.flatMap(r => Object.keys(r.answers))])], team = groups(rows);   // 後來拿掉的題目，舊答案也看得到
+  return [
+    { t: '姓名', v: r => r.name, h: r => mine ? h`<button class="link" data-do="open" data-v="${r.id}">${r.name}</button>` : h`<b>${r.name}</b>` },
+    { t: '電話', k: 'phone', v: r => r.phone, s: r => tel(r.phone), x: r => tel(r.phone) },
+    { t: '會不會來', v: r => Object.keys(STATUS).indexOf(r.status), s: r => STATUS[r.status], x: r => STATUS[r.status], h: mine && mark },
+    { t: '人數', k: 'people', v: r => r.people, c: 'num' },
+    ...(has('lead') ? [{ t: '一起報名的人', v: r => names(team.get(r.lead || r.id).filter(x => x !== r)), c: 'long' }] : []),
+    ...(has('came') ? [{ t: '來了幾人', v: r => r.came ?? '', c: 'num' }, { t: '報到時間', v: r => r.came_at || '', s: r => r.came_at && at(r.came_at), x: r => r.came_at ? full(r.came_at) : '' }] : []),
+    { t: '備註', k: 'memo', v: r => r.memo, c: 'long' },
+    ...all.map(q => ({ t: q, k: '?' + q, v: r => r.answers[q] || '', c: 'long' })),
+    ...(has('email') ? [{ t: 'Email', k: 'email', v: r => r.email, c: 'long' }] : []),
+    ...(mine ? [{ t: '從哪裡來', v: from }] : []),
+    { t: '報名時間', v: r => r.created_at, s: r => at(r.created_at), x: r => full(r.created_at) },
+    { t: '編號', v: r => r.no },
+    ...(rows.some(oldNo) ? [{ t: '原本的編號', v: oldNo, c: 'long' }] : [])
+  ];
+}
+function mark(r) {   // 會不會來：還沒回的直接按，回過的用選單改
+  if (r.status === 'new' || r.status === 'called') return h`<span class="quick">${['ok', 'off'].map(k => h`<button data-do="mark" data-v="${r.id}" data-to="${k}">${STATUS[k]}</button>`)}${r.status === 'called' && h`<small>等回覆</small>`}</span>`;
+  return h`<select aria-label="${r.name}會不會來" class="mark ${r.status}" data-ch="status" data-v="${r.id}">${opts(Object.entries(STATUS), r.status)}</select>`;
+}
+const people = rows => sum(rows, r => r.status === 'off' ? 0 : r.people);
+const match = (r, words) => words.join(' ').toLowerCase().includes(S.q.trim().toLowerCase());
+
+const ONLY = k => r => k === 'all' || (k === 'came' ? r.came != null : k === 'none' ? r.came == null && r.status !== 'off' : r.status === k);   // 名單上面的篩選
+const TABLES = {   // 有哪幾張表：名稱、欄位、資料、右下角的合計
+  list() {
+    const rows = D.signups.filter(r => ONLY(S.only)(r) && match(r, [r.no, oldNo(r), r.name, r.phone, tel(r.phone), r.email, r.memo, ...Object.values(r.answers)]));
+    return { name: now().name + '報名名單', cols: signupCols(now().questions, D.signups, true), rows, total: `${slips(rows)} 筆，${people(rows)} 人` };
+  },
+  sum() {
+    const rows = D.visits.filter(r => (S.only === 'all' || r.step === +S.only) && (!S.src || from(r) === S.src)), no = {};
+    D.signups.forEach(r => { if (r.visit) no[r.visit] = r.no + (no[r.visit] ? '、' + no[r.visit] : ''); });
+    return { name: now().name + '流量紀錄', cols: [...visitCols, { t: '報名編號', v: r => no[r.id] || '' }], rows, total: `${rows.length} 次，另外扣掉機器人 ${now().stats.bots} 次` };
+  },
+  hostList() {
+    const d = D.host, rows = d.signups.filter(r => match(r, [r.name, r.phone, tel(r.phone)])), ask = d.questions.filter(q => d.full_phone || q.q !== 'LINE ID');
+    return { name: d.name + '報名名單', cols: signupCols(ask, d.signups), rows, total: `${slips(rows)} 筆，${people(rows)} 人` };
+  },
+  hostDays() {
+    let n = 0;
+    const rows = D.host.stats.days.map(d => ({ ...d, n: n += d.p })).reverse();
+    return { name: D.host.name + '每日人數', cols: [{ t: '日期', v: r => r.d, s: r => week(r.d) }, num('看過網頁', 'v'), num('報名筆數', 'r'), num('報名人數', 'p'), num('累計人數', 'n')], rows, total: `${rows.length} 天，${n} 人` };
+  },
+  hostFrom() {
+    const rows = D.host.stats.sources.map(r => ({ ...r, p: pct(r.r, r.v) }));
+    return { name: D.host.name + '從哪裡來', cols: [{ t: '從哪裡來', v: r => r.name }, num('看過網頁', 'v'), num('報名筆數', 'r'), num('每 100 人報名', 'p')], rows, total: `${rows.length} 個來源` };
+  },
+  hostLog: () => ({ name: D.host.name + '流量紀錄', cols: visitCols, rows: D.host.visits, total: `${D.host.visits.length} 次` })
+};
+const num = (t, k) => ({ t, v: r => r[k], c: 'num' });
+
+function table() {   // 現在畫面上的那張表，照選的欄位排好
+  const t = TABLES[S.page === 'host' ? S.tab : S.page](), col = t.cols[S.sort];
+  if (col) t.rows = [...t.rows].sort((a, b) => {
+    const x = col.v(a), y = col.v(b);
+    return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'zh-Hant')) * (S.down ? -1 : 1);
+  });
+  return t;
+}
+function sheet() {
+  const t = table(), rows = t.rows.slice(0, S.max), arrow = i => S.sort === i ? (S.down ? ' ▼' : ' ▲') : '', mine = S.page === 'list';
+  const more = t.rows.length > S.max && h`<p class="none"><button class="btn" data-do="more">再多看 500 筆</button></p>`;
+  if (!rows.length) return h`<p class="none">${S.q || S.only !== 'all' || S.src ? '沒有符合的資料' : '還沒有資料'}</p>`;
+  if (mine && S.view === 'cards') return h`<ul class="people">${rows.map(person)}</ul>${more}`;
+  const cell = (c, r) => h`<td class="${c.c}"${mine && c.k && h` data-do="cell" data-k="${c.k}" data-v="${r.id}"`}>${(c.h || c.s || c.v)(r)}</td>`;
+  return h`<div class="book"><div class="scroll" id="scroll"><table class="sheet">
+    <thead><tr><th></th>${t.cols.map((c, i) => h`<th scope="col"><button data-do="sort" data-v="${i}"><small>${letter(i)}</small>${c.t}${arrow(i)}</button></th>`)}</tr></thead>
+    <tbody>${rows.map((r, n) => h`<tr><th scope="row">${n + 1}</th>${t.cols.map(c => cell(c, r))}</tr>`)}</tbody></table>${more}</div><div class="total">${t.total}</div></div>`;
+}
+function person(r) {   // 名單的卡片，一個人一張，手機上最好用
+  return h`<li class="box"><div class="line wide"><b>${r.name}</b><button class="link" data-do="open" data-v="${r.id}">看全部、修改</button></div>
+    <p class="dim">${[party(r).length > 1 ? `和${names(party(r).filter(x => x !== r))}一起報名` : r.people + ' 人', r.came != null && `來了 ${r.came} 人`, ...Object.values(r.answers), r.memo].filter(Boolean).join('，')}<br><small>${at(r.created_at)}，${from(r)}</small></p>
+    ${r.phone && h`<div class="line"><a class="btn" href="tel:${r.phone}">${icon('phone')}${tel(r.phone)}</a></div>`}${mark(r)}</li>`;
+}
+const yes = x => x ? 'true' : 'false';
+const chips = (list, todo, on) => list.map(([k, t, n]) => h`<button class="chip" data-do="${todo}" data-v="${k}" aria-pressed="${yes(on === String(k))}">${t} ${n}</button>`);
+const redo = () => { $('#sheet').innerHTML = safe((S.page === 'team' ? S.tab : S.page) === 'door' ? doorList() : sheet()); };   // 只重畫名單，打字才不會中斷
+
+
+/* ========== 4. 畫面 ========== */
+// 常用的小零件
+const ICONS = {
+  back: 'M15 5l-7 7 7 7', phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A15 15 0 013 6a2 2 0 012-2', chat: 'M4 5h16v11H9l-5 4z',
+  list: 'M4 6h16M4 12h16M4 18h16', sum: 'M4 20V10M10 20V4M16 20v-7M22 20H2', tell: 'M4 5h16v11H9l-5 4z', door: 'M4 12l5 5L20 6', link: 'M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1', set: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4v6M8 14v6'
+};
+const icon = k => h`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]}"/></svg>`;
+const LOGO = h`<svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#e4f5c4"/><path d="M9 17l5 5 10-12" fill="none" stroke="#00463c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const opts = (list, on) => list.map(([k, t]) => h`<option value="${k}"${String(k) === String(on ?? '') && h` selected`}>${t}</option>`);
+const cur = on => on && h` aria-current="page"`;
+const byDate = () => [...D.events.filter(e => e.day >= today()), ...D.events.filter(e => e.day < today()).reverse()];   // 還沒辦的排前面
+const dayOf = (e, d) => e.stats.days.find(x => x.d === d) || { d, v: 0, r: 0, p: 0 };
+const tenDays = e => { const back = Math.max(0, (Date.parse(today()) - Date.parse(e.day)) / 864e5); return Array.from({ length: 10 }, (_, i) => dayOf(e, ago(back + 9 - i))); };   // 辦完的活動看活動前十天
+const sheeted = e => (e.sheets || []).length > 0;   // 名單在原本的 Google 試算表
+const stateBox = e => sheeted(e) ? h`<b class="dim nowrap">在原本的網頁報名</b>` : e.event_state === e.status ? h`<select aria-label="${e.name}報名開關" class="state up ${e.status}" data-ch="state" data-v="${e.code}">${opts(Object.entries(STATE), e.status)}</select>`
+  : h`<b class="dim nowrap">${e.event_state === 'full' ? '名額滿了' : '已截止'}</b>`;   // 時間到或名額滿，系統自己關的
+
+/* ---- 左邊的活動清單（電腦），手機改成上面一條 ---- */
+function side() {
+  const item = e => h`<a href="#${e.code}"${cur(e.code === S.ev)}><i>${md(e.day)}</i><span>${e.name}<small>${e.stats.people} 人，${e.place}</small></span>${soon(e) && e.stats.waiting > 0 && h`<em title="還沒回會不會來">${e.stats.waiting}</em>`}</a>`;
+  const old = D.events.filter(e => e.day < today()).reverse();
+  return h`<nav class="side" aria-label="活動"><b>${LOGO}活動報名中心</b><a href="#home"${cur(S.page === 'home')}>總覽</a>
+    <p>活動</p>${D.events.filter(e => e.day >= today()).map(item)}<a href="#new"${cur(S.page === 'new')}>＋ 新增活動</a>
+    ${old.length > 0 && h`<details${now() && now().day < today() && h` open`}><summary>已經辦完的 ${old.length} 場</summary>${old.map(item)}</details>`}
+    <span style="flex:1"></span><button data-do="logout">登出</button></nav>
+  <div class="top">${S.page === 'home' ? h`<b>${LOGO}活動報名中心</b><a href="#new">＋ 新增活動</a>` : h`<a href="#home">${icon('back')}全部活動</a>`}
+    ${S.ev && h`<select aria-label="換一場活動" data-ch="event">${opts(byDate().map(e => [e.code, `${md(e.day)} ${e.name}`]), S.ev)}</select>`}</div>`;
+}
+
+/* ---- 總覽 ---- */
+function home() {
+  if (!D.events.length) return h`<section class="pad"><h1>還沒有活動</h1><p>先建第一場，填完馬上就有報名網址。</p><p><a class="btn go big" href="#new">新增活動</a></p></section>`;
+  const live = byDate().filter(e => e.day >= today()), old = byDate().filter(e => e.day < today()), n = k => sum(live, e => e.stats[k]);
+  const party = live.find(e => e.day === today()), next = live.find(e => soon(e) && e !== party && e.stats.waiting > 0);
+  const days = Array.from({ length: 7 }, (_, i) => ago(6 - i)).map(d => [d === today() ? '今天' : md(d), sum(D.events, e => dayOf(e, d).r)]), most = Math.max(1, ...days.map(x => x[1]));
+  return h`<section class="hero"><div><div><h1>${n('today') ? `今天多了 ${n('today')} 筆報名` : '今天還沒有新的報名'}</h1><p>${live.length} 場活動，一共 ${n('people')} 人報名</p>
+      <div class="line">${party && h`<a class="btn lime big" href="#${party.code}/door">今天有活動，開始報到</a>`}${next && h`<a class="btn ${!party && 'lime'} big" href="#${next.code}/tell">${md(next.day)} 還有 ${next.stats.unsure} 人沒回，去通知</a>`}${!party && !next && h`<a class="btn lime big" href="#new">新增活動</a>`}</div></div>
+      <div class="bars" role="img" aria-label="最近 7 天每天的報名筆數：${days.map(x => x.join(' ')).join('，')}">${days.map(([d, c]) => h`<div><b class="n">${c}</b><i style="height:${Math.round(c / most * 96) + 4}px"></i>${d}</div>`)}</div></div></section>
+    <section class="pad"><div class="cards">${live.map(eventCard)}<a class="more" href="#new">＋ 新增活動</a></div>
+      ${old.length > 0 && h`<h2>已經辦完的</h2><div class="cards">${old.map(eventCard)}</div>`}</section>`;
+}
+function todo(e) {   // 這場活動現在最該做的事：說明、按鈕的字、去哪一格、樣子
+  const s = e.stats, n = daysTo(e);
+  if (n >= 0 && sheeted(e) && !e.sheets.some(x => x.at)) return ['名單還沒帶進來', '看怎麼接', 'list', ''];
+  if (n < 0) return s.came + s.walk > 0 ? [`來了 ${s.came + s.walk} 人，出席率 ${pct(s.came, s.people)}%`, '看成果', 'sum', 'done'] : ['沒有報到紀錄', '看成果', 'sum', 'done'];
+  if (n === 0) return [`已報到 ${s.came + s.walk} 人`, '去報到', 'door', 'now'];
+  if (!s.people) return ['還沒有人報名', '拿網址去貼', 'link', 'done'];
+  if (soon(e)) return s.waiting > 0 ? [`${s.unsure} 人還沒回會不會來`, '去通知', 'tell', ''] : ['全部都回覆了', '看名單', 'list', 'done'];
+  return [`${week(plus(e.day, -e.ask_days))}開始問會不會來`, '看名單', 'list', 'done'];
+}
+function eventCard(e) {
+  const s = e.stats, days = tenDays(e), most = Math.max(1, ...days.map(d => d.r)), [text, go, tab, look] = todo(e);
+  return h`<article class="card box"><a class="all" href="#${e.code}" aria-label="打開${e.name}"></a>
+    <div class="date"><b class="n">${md(e.day)}</b>${week(e.day).slice(-3)}</div><div class="what"><h2>${e.name}</h2><p class="dim">${hours(e)}<br>${e.place}</p></div><div class="right">${daysTo(e) >= 0 && stateBox(e)}${left(e)}</div>
+    <div class="count"><b class="n">${s.people}</b> 人報名${s.today > 0 && h`，<b style="font-size:16px;color:var(--leaf)">今天 +${s.today}</b>`}</div>
+    <div class="spark" title="最近十天每天的報名">${days.map(d => h`<i style="height:${Math.round(d.r / most * 40) + 4}px"></i>`)}</div>
+    <div class="foot"><a class="hot up ${look}" href="#${e.code}/${tab}">${text}<span>${go}</span></a></div></article>`;
+}
+
+/* ---- 一場活動：上面固定是重點數字，下面六個分頁，從左到右就是辦活動的順序 ---- */
+function eventPage() {
+  const e = now(), s = e.stats, n = daysTo(e), rate = pct(s.came, s.people) + '%';
+  const nums = n < 0 ? [['報名', s.people, ' 人'], ['來了', s.came, ' 人'], ['出席率', rate, ''], ['現場加入', s.walk, ' 人']]
+    : n === 0 ? [['已報到', s.came + s.walk, ' 人'], ['報名', s.people, ' 人'], ['確定會來', s.ok, ' 人'], ['現場加入', s.walk, ' 人']]
+    : soon(e) ? [['報名', s.people, ' 人'], ['確定會來', s.ok, ' 人'], ['還沒回', s.unsure, ' 人'], ['不來了', s.off, ' 人']]
+    : [['報名', s.people, ` 人，${s.signups} 筆`], ['今天多了', s.today, ' 筆'], ...(s.steps[0] || !sheeted(e) ? [['看過網頁', s.steps[0], ' 人'], ['報名率', pct(s.steps[3], s.steps[0]) + '%', '']] : [['確定會來', s.ok, ' 人'], ['不來了', s.off, ' 人']])];
+  return h`<section class="head"><div class="line wide"><div><h1>${e.name}</h1><p>${info(e)}，${left(e)}</p></div>${n >= 0 && stateBox(e)}</div>
+      <dl class="nums">${nums.map(([t, v, u]) => h`<div><dt>${t}</dt><dd><b class="n">${v}</b><small>${u}</small></dd></div>`)}</dl>
+      <nav class="tabs" aria-label="${e.name}">${Object.entries(PAGE).map(([k, t]) => h`<a href="#${e.code}/${k}"${cur(S.page === k)}>${icon(k)}${t}${k === 'tell' && soon(e) && s.waiting > 0 && h`<em>${s.waiting}</em>`}</a>`)}</nav></section>
+    <section class="pad event">${TAB[S.page]()}</section>`;
+}
+const TAB = {
+  /* 名單 */
+  list() {
+    const n = k => D.signups.filter(ONLY(k)).length, more = daysTo(now()) <= 0 ? [['came', '來了'], ['none', '沒來']] : [], kinds = [['all', '全部'], ...Object.entries(STATUS), ...more].map(([k, t]) => [k, t, n(k)]).filter(x => x[2] || S.only === x[0]);
+    return h`${sheetNote(now())}<div class="line"><input class="in grow" type="search" aria-label="搜尋" data-in="q" value="${S.q}" placeholder="找姓名、電話、備註"><div class="chips one">${chips(kinds, 'only', S.only)}</div></div>
+      <div class="line"><button class="btn" data-do="add">幫人登記</button><button class="btn" data-do="excel">下載 Excel</button><button class="btn" data-do="view">${S.view === 'cards' ? '換成表格' : '換成卡片'}</button>${S.view === 'sheet' && h`<span class="dim">表格裡的字點一下就能改</span>`}</div>
+      <div id="sheet">${sheet()}</div>`;
+  },
+
+  /* 通知：確認誰會來。一張報名表問一次就好，一起報名的人放在同一張卡片 */
+  tell() {
+    const e = now(), s = e.stats, auto = helperOn() && tellOf(e, 'ask').auto, start = plus(e.day, -e.ask_days), has = (g, k) => g.some(r => r.status === k);
+    const list = daysTo(e) < 0 ? [] : [...D.party.values()].reverse().map(g => g.filter(r => r.came == null)), wait = list.filter(g => has(g, 'called')), fresh = list.filter(g => has(g, 'new') && !has(g, 'called'));
+    const mail = fresh.filter(g => auto && g.some(r => r.email || r.line)), ask = fresh.filter(g => !mail.includes(g)), asked = sum(D.signups, r => r.came == null && r.status === 'called' ? r.people : 0);
+    const guess = foresee(e), all = Math.max(1, s.people + s.off), part = (n, c) => h`<i class="${c}" style="width:${n / all * 100}%"></i>`;
+    const group = (title, rows) => rows.length > 0 && h`<h2>${title}</h2><ul class="people">${rows.slice(0, 60).map(askCard)}</ul>${rows.length > 60 && h`<p class="none">先處理這 60 筆，做完會再出現後面的 ${rows.length - 60} 筆</p>`}`;
+    return h`<section class="box"><h2>${s.ok ? `${s.ok} 人確定會來` : '還沒有人說確定會來'}${s.unsure > 0 && `，${s.unsure} 人還沒回`}</h2>
+        <div class="meter">${part(s.ok, '')}${part(asked, 'b')}<i style="width:${(s.unsure - asked) / all * 100}%;background:none"></i>${part(s.off, 'c')}</div>
+        <p class="key dim"><span style="--dot:var(--leaf)">確定會來 ${s.ok}</span><span style="--dot:#8fbdaf">等回覆 ${asked}</span><span style="--dot:#dfe6e1">還沒問 ${s.unsure - asked}</span><span style="--dot:#e9b3a4">不來了 ${s.off}</span></p>
+        ${guess > 0 && daysTo(e) >= 0 && h`<p>照你之前活動的經驗，這場大概會來 <b>${guess} 人</b>。</p>`}
+        ${me && daysTo(e) >= 0 && h`<div class="line"><label class="line"><b>活動前</b><select class="in" data-ch="askDays" aria-label="活動前幾天開始問">${opts([1, 2, 3, 4, 5, 6, 7, 10, 14].map(n => [n, n + ' 天']), e.ask_days)}</select><b>開始問會不會來</b></label><span class="dim">${start > today() ? `${week(start)}開始，要提早問也可以` : `${week(start)}已經開始`}</span></div>`}
+        ${mail.length > 0 && h`<div class="line wide"><span>有留 Email 或加了 LINE 的 ${mail.length} 筆，${tellOf(e, 'ask').now || soon(e) ? '等一下就會自動傳' : whenOf(e, 'ask')}。</span>${me && !tellOf(e, 'ask').now && !soon(e) && h`<button class="btn" data-do="mailNow">現在就寄</button>`}</div>`}</section>
+      ${!s.signups && sheetNote(e)}${daysTo(e) < 0 && h`<p class="none">活動辦完了，不用再問了</p>`}${ask.length + wait.length > 0 && h`<p class="dim pc">傳簡訊、打電話，用手機打開這一頁最方便。</p>`}${group(`還沒問的 ${ask.length} 筆，傳簡訊問他`, ask)}${group(`等回覆的 ${wait.length} 筆，打電話最快`, wait)}
+      ${me && tellSet(e)}`;
+  },
+
+  /* 報到 */
+  door() {
+    const e = now(), s = e.stats;
+    return h`${daysTo(e) > 0 && h`<p class="tip">活動當天才會用到，先把這兩樣準備好就可以。</p>${me && doorTools(e)}<h2>當天的畫面會像這樣</h2>`}
+      <section class="box"><div class="line wide"><h2>已報到 ${s.came + s.walk} 人</h2><span class="dim">報名 ${s.people} 人${s.walk > 0 && `，現場加入 ${s.walk} 人`}</span></div><div class="meter"><i style="width:${Math.min(100, pct(s.came, s.people))}%"></i></div></section>
+      <div class="line"><input class="in grow" style="height:56px;font-size:20px" type="search" autocomplete="off" aria-label="找人" data-in="q" value="${S.q}" placeholder="打電話末三碼或姓名"><button class="btn go big" data-do="scan">掃入場券</button><button class="btn big" data-do="walkin">現場加一位</button></div>
+      <div id="sheet">${doorList()}</div>${me && daysTo(e) <= 0 && doorTools(e)}`;
+  },
+
+  /* 成果：報名和實際來的，還有流量 */
+  sum() {
+    const e = now(), s = e.stats, done = daysTo(e) < 0 || s.came + s.walk > 0, f = s.steps, web = f[0] > 0 || !sheeted(e), why = ['', '只看了網頁', '按了沒填', '填到一半', '沒有來'], days = tenDays(e), most = Math.max(1, ...days.map(d => d.v));
+    const others = D.events.filter(x => x !== e), avg = pct(sum(others, x => x.stats.steps[3]), sum(others, x => x.stats.steps[0]));
+    const part = (title, rows) => h`<section class="box"><h2>${title}</h2><table class="tbl"><thead><tr><th></th>${web && h`<th>看過網頁</th>`}<th>報名</th>${done && h`<th>來了</th>`}${web && h`<th>每百人報名</th>`}</tr></thead>
+      <tbody>${rows.map(r => h`<tr><th scope="row"><b>${r.name || '不知道'}</b></th>${web && h`<td>${r.v}</td>`}<td>${r.r}${!web && ' 筆'}</td>${done && h`<td>${r.c}${!web && ' 筆'}</td>`}${web && h`<td><b class="n">${r.v > 0 ? pct(r.r, r.v) : ''}</b></td>`}</tr>`)}${!rows.length && h`<tr><td colspan="5" class="dim">還沒有資料</td></tr>`}</tbody></table></section>`;
+    const step = (t, i) => h`<div class="step"><b style="font-size:16px;text-align:left">${t}</b><div><i style="width:${f[0] ? f[i] / f[0] * 100 : 0}%"></i></div><b class="n">${f[i]}</b><span>${i > 0 && f[i - 1] > f[i] && `${f[i - 1] - f[i]} 位${why[i]}`}</span></div>`;
+    if (!web) return h`${done && result(e)}<div class="two">${part('從哪裡來', s.sources)}${part('哪一版廣告', s.versions)}</div>
+      <section class="box"><h2>看網頁的人數，在原本的試算表</h2><p>這一場是用原本的網頁報名，流量也記在原本的地方。</p><div class="line">${e.sheets.map(x => h`<a class="btn" href="${x.url}" target="_blank" rel="noopener">打開試算表</a>`)}</div></section>`;
+    return h`${done && result(e)}
+      <section class="box"><h2>${f[0] ? `每 100 人看網頁，有 ${pct(f[3], f[0])} 人報名` : '還沒有人打開網頁'}</h2>${avg > 0 && f[0] > 0 && h`<p class="dim">你其他活動平均是 ${avg} 人。</p>`}${STEP.slice(0, done ? 5 : 4).map(step)}</section>
+      ${compare(s.versions) && h`<p class="tip">${compare(s.versions)}</p>`}
+      <div class="two">${part('從哪裡來', s.sources)}${part('哪一版廣告', s.versions)}</div>
+      <section class="box"><h2>${e.day < today() ? '活動前 10 天' : '最近 10 天'}</h2><p class="dim">淺色是看過網頁的人，深色是報名的筆數。機器人已經扣掉 ${s.bots} 次。</p>
+        <div class="days">${days.map(d => h`<div>${d.v}<u style="height:${Math.round(d.v / most * 130) + 3}px"><i style="height:${d.v ? Math.min(100, d.r / d.v * 100) : 0}%"></i></u>${md(d.d)}<b>${d.r} 筆</b></div>`)}</div></section>
+      ${S.log ? rawLog() : h`<p><button class="btn" data-do="log">看每一筆流量紀錄</button></p>`}`;
+  },
+
+  /* 連結 */
+  link() {
+    const e = now(), w = WAYS[S.way], url = tagged(e, w), mine = sharesOf('num', 'list');
+    return h`<div class="two"><section class="box"><h2>給大家報名的網址</h2><p class="dim">先選要貼在哪裡，流量才看得出是從哪裡來的。</p>
+        <div class="chips">${WAYS.map((x, i) => h`<button class="chip" data-do="way" data-v="${i}" aria-pressed="${yes(S.way === i)}">${x.t}</button>`)}</div>
+        ${w.ver && h`<label class="f">這是哪一版廣告<input data-in="ver" value="${S.ver}" placeholder="例如：第一版"></label>`}
+        <span class="addr" id="addr">${nice(url)}</span>
+        <div class="line"><button class="btn go" data-do="copyUrl">複製網址</button><button class="btn" data-do="qr">QR Code</button><a class="btn" href="${sheeted(e) ? url : test(e)}" target="_blank" rel="noopener">打開看看</a></div>
+        <p class="dim">${sheeted(e) ? '這是原本的報名網頁。報名的人會先進到試算表，再自動帶進來這裡。' : '「打開看看」不會留下紀錄，可以放心試填。'}</p></section>
+      <section class="box"><h2>給主辦單位看的連結</h2><p class="dim">對方打開就看得到，不用帳號，也改不了資料。</p>
+        <div class="line"><button class="btn go" data-do="share" data-v="num">只看數字</button><button class="btn go" data-do="share" data-v="list">看得到名單</button></div>${mine.map(shareRow)}</section></div>
+      ${!sheeted(e) && h`<details><summary>把報名表放進自己做的活動網頁</summary><div class="box"><p>把這一行貼在要放報名表的地方。交給 Claude 做網頁時，一起貼給它就好。</p><span class="addr">${oneLine(e)}</span>
+        <div class="line"><button class="btn go" data-do="copy" data-v="${oneLine(e)}">複製這一行</button></div></div></details>`}`;
+  },
+
+  /* 設定 */
+  set: () => editor()
+};
+const sharesOf = (...kinds) => D.shares.filter(l => l.event === S.ev && kinds.includes(l.kind));
+
+/* ---- 通知用的零件 ---- */
+function foresee(e) {   // 照以前的經驗，估這一場會來幾個人。辦過的場次太少就先不猜
+  const old = D.events.filter(x => x !== e && x.stats.came > 0), n = k => sum(old, x => x.stats[k]), rate = k => n(k) >= 10 ? n(k + '_came') / n(k) : n('came') / n('people');
+  return n('people') < 20 ? 0 : Math.round(e.stats.ok * rate('ok') + e.stats.unsure * rate('unsure'));
+}
+function askCard(g) {   // 還沒回的，一筆報名一張。沒問過的先傳簡訊，問過還沒回的打電話。一起報名的可以一次記，也可以分開記
+  const e = now(), r = g.find(x => x.phone) || g[0], t = g.map(x => (x.told || {}).ask).find(Boolean), sent = t && !t.bad, mobile = /^09/.test(r.phone), n = people(g), many = g.length > 1;
+  const less = !many && n > 1 && h`<select class="mark less" aria-label="${r.name}只來幾個人" data-ch="less" data-v="${r.id}"><option value="">只來一部分</option>${Array.from({ length: n - 1 }, (_, i) => h`<option value="${n - 1 - i}">只來 ${n - 1 - i} 人</option>`)}</select>`;   // 只留一個人姓名的
+  const part = many && (S.split === g[0].id || g.some(x => ['ok', 'off'].includes(x.status))), memo = g.map(x => x.memo).filter(Boolean).join('，');
+  return h`<li class="box asked"><div class="line wide"><b>${names(g)}</b><span>${n} 人</span></div>
+    <p class="dim">${t ? (t.bad ? '寄 Email 失敗，請改用電話' : `${at(t.at)} ${t.by}`) : `${at(r.created_at)} 報名`}${memo && '，' + memo}</p>
+    <div class="line">${mobile && h`<a class="btn ${!sent && 'go'}" data-do="sms" data-v="${r.id}" href="sms:${r.phone}?&body=${encodeURIComponent(fill(tellOf(e, 'ask').text, e, r, g))}">${icon('tell')}傳簡訊</a>`}${r.phone && h`<a class="btn ${(sent || !mobile) && 'go'}" data-do="call" data-v="${r.id}" href="tel:${r.phone}">${icon('phone')}打電話</a>`}<button class="btn" data-do="copyAsk" data-v="${r.id}">複製內容</button>
+      ${g.filter(x => x !== r && x.phone).map(x => h`<a class="btn" data-do="call" data-v="${x.id}" href="tel:${x.phone}">${icon('phone')}打給${x.name}</a>`)}</div>
+    ${part ? g.map(x => h`<div class="line wide each"><span>${x.name}</span>${mark(x)}</div>`) : many ? h`<span class="quick"><button data-do="markAll" data-v="${r.id}" data-to="ok">${n} 人都會來</button><button data-do="markAll" data-v="${r.id}" data-to="off">都不來了</button><button data-do="split" data-v="${g[0].id}">分開記</button></span>` : less ? h`<div class="line few">${mark(r)}${less}</div>` : mark(r)}</li>`;
+}
+const helperHow = () => h`<p>按下面的按鈕複製小幫手，到 script.google.com 開一個新專案貼上，上方選 start，按「執行」就好，只要做一次。信會從你的 Gmail 寄出去，名單在 Google 試算表的活動也會自己帶進來，還順便讓免費的資料庫不會睡著。</p>`;
+function sheetNote(e) {   // 名單在原本的 Google 試算表：現在帶進來多少
+  if (!me || !sheeted(e)) return '';
+  const open = x => h`<a class="btn" href="${x.url}" target="_blank" rel="noopener">打開試算表</a>`;
+  if (!helperOn()) return h`<section class="box"><h2>名單還在 Google 試算表，貼上小幫手就會自動帶進來</h2>${helperHow()}<p>要用打得開這份試算表的 Google 帳號來做。</p><div class="line"><button class="btn go" data-do="helper">複製寄信小幫手</button>${e.sheets.map(open)}</div></section>`;
+  return e.sheets.map(x => h`<div class="line wide">${x.error ? h`<p class="say">讀不到這份試算表：${x.error}</p>` : h`<p class="grow">名單從 Google 試算表自動帶進來，每 10 分鐘一次。${x.at ? h`${at(x.at)} 更新過，試算表裡 <b>${x.rows} 筆、${x.people} 人</b>${x.people > x.in && `，其中 ${x.people - x.in} 人重複報名，這裡只算一次`}。` : '第一次等一下就會好。'}</p>`}${open(x)}</div>`);
+}
+function tellSet(e) {   // 訊息內容、寄信小幫手、LINE
+  const on = helperOn(), one = D.signups.find(r => !r.lead) || { name: '王小明', people: 1, key: '0'.repeat(12) }, size = fill(tellOf(e, 'ask').text, e, one).length;
+  return h`<details class="box"${S.more && h` open`}><summary>訊息內容、自動寄 Email、LINE</summary>
+    <div class="box"><h2>自動寄 Email：${on ? '已經接上' : '還沒接上'}</h2>${on ? h`<p>小幫手 ${at(D.set.helper_seen).split(' ')[1]} 來過，每 10 分鐘會來一次。${D.set.helper_left && `今天還能寄 ${D.set.helper_left} 封。`}</p>` : helperHow()}<div class="line"><button class="btn ${!on && 'go'}" data-do="helper">複製寄信小幫手</button></div></div>
+    <div class="box"><h2>LINE 官方帳號：${D.set.line_id ? '已經填好' : '還沒接上'}</h2><p>填好之後，報名完成的畫面會出現「加 LINE 收提醒」。還沒有官方帳號就先空著，簡訊和 Email 照樣能用。</p><label class="f">官方帳號的 ID<input data-ch="line" value="${D.set.line_id}" placeholder="例如：@abc1234"></label></div>
+    <p class="dim">〔姓名〕〔活動〕這些字會自動換成每個人的資料。內容改完，點一下旁邊就存好了。</p>
+    <div class="two">${Object.entries(TELL).map(([k, t]) => h`<section class="box"><h2>${t.t}</h2><label class="line"><input type="checkbox" data-ch="auto" data-v="${k}"${tellOf(e, k).auto && h` checked`}>${whenOf(e, k)}</label><textarea aria-label="${t.t}的內容" data-ch="text" data-v="${k}">${tellOf(e, k).text}</textarea>${k === 'ask' && h`<p class="dim">用簡訊傳大約 ${size} 個字，電信公司會算 ${size > 70 ? Math.ceil(size / 67) : 1} 則。</p>`}</section>`)}</div></details>`;
+}
+// 寄信小幫手的程式。後台會把網址、金鑰、通關密語先填好，貼到 script.google.com 就能用
+const HELPER = () => `// 活動報名中心的寄信小幫手：每 10 分鐘看一次有沒有要寄的 Email，把 Google 試算表的名單帶進來，也順便讓免費的資料庫不要睡著
+// 用法：到 script.google.com 開一個新專案，整份貼上，上方選 start，按「執行」。以後就不用管它了
+const DB_URL = '${EC.url}';
+const DB_KEY = '${EC.key}';
+const PASS = '${D.set.helper_key}';   // 通關密語，不要給別人
+const LINE_TOKEN = '';   // 有 LINE 官方帳號再填 Channel access token，沒有就空著
+
+function start() {   // 只要執行一次
+  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('work').timeBased().everyMinutes(10).create();
+  work();
+}
+
+// LINE 問會不會來的時候，下面多兩個按鈕，按一下就回答好了。many 是一起報名好幾位
+const buttons = many => ({ type: 'template', altText: '請問您會來嗎？', template: { type: 'confirm', text: '請問您會來嗎？', actions: (many ? ['我們都會到', '都不能來了'] : ['我會到', '不能來了']).map(t => ({ type: 'message', label: t, text: t })) } });
+
+function work() {   // 拿要寄的，一封一封寄，寄不出去的回報。再把試算表的名單帶進去
+  const bad = [], todo = ask({ most: MailApp.getRemainingDailyQuota(), line: !!LINE_TOKEN });
+  todo.jobs.forEach(j => {
+    try {
+      if (j.way === 'LINE') line('push', { to: j.to, messages: [{ type: 'text', text: j.text }].concat(j.kind === 'ask' ? buttons(j.many) : []) });
+      else MailApp.sendEmail({ to: j.to, subject: j.subject, body: j.text, name: j.from });
+    } catch (e) { bad.push({ id: j.id, kind: j.kind, way: j.way }); }
+  });
+  if (bad.length) ask({ bad });
+  (todo.sheets || []).forEach(s => {   // 一份讀不到，不會影響另一份
+    try { ask({ sheet: readSheet(s) }); } catch (e) { ask({ sheet: { event: s.event, url: s.url, error: String(e.message).slice(0, 200) } }); }
+  });
+}
+
+// 讀一份 Google 試算表的報名名單。只讀，不會改到試算表。欄位是照名稱找的，順序不一樣也沒關係
+function readSheet(s) {
+  const book = SpreadsheetApp.openById(/[/]d[/]([-_A-Za-z0-9]+)/.exec(s.url)[1]), gid = (/gid=([0-9]+)/.exec(s.url) || [])[1], tabs = book.getSheets(), tab = tabs.find(t => String(t.getSheetId()) === gid) || tabs[0];
+  const area = tab.getDataRange(), text = area.getDisplayValues(), real = area.getValues(), head = text[0].map(t => t.trim()), find = re => head.findIndex(t => re.test(t));
+  const C = { id: find(/^(報名|訂票|預約)編號/), at: find(/時間/), people: find(/人數|票數/), status: find(/狀態/), memo: find(/^備註/), mail: find(/e-?mail|信箱/i), show: find(/^活動名稱/),
+    from: find(/^(訊息|UTM)來源/), medium: find(/^UTM媒介/), version: find(/^UTM素材/), page: find(/^(頁面|報名頁)網址/) };
+  const P = [1, 2, 3, 4, 5, 6].map(n => n === 1 ? { name: find(/^(第 ?1 ?位|訂票人|報名人|參加者)?姓名/), phone: find(/^(第 ?1 ?位|訂票人|報名人)?(聯絡)?(手機|電話)/), job: find(/^(第 ?1 ?位)?職業/) }
+    : { name: find(RegExp('^第 ?' + n + ' ?位.*姓名')), phone: find(RegExp('^第 ?' + n + ' ?位.*(手機|電話)')), job: find(RegExp('^第 ?' + n + ' ?位.*職業')) });
+  if (P[0].name < 0 || P[0].phone < 0) throw new Error('找不到「姓名」和「電話」這兩欄，請看一下網址是不是報名名單那一個分頁');
+
+  const shows = {};   // 同一個分頁有兩場的人，人數少的那一場在備註寫清楚
+  if (C.show >= 0) text.slice(1).forEach(r => { shows[r[C.show]] = (shows[r[C.show]] || 0) + 1; });
+  const main = Object.keys(shows).sort((a, b) => shows[b] - shows[a])[0], rows = [], same = {}, count = [0, 0];
+  for (let i = 1; i < text.length; i++) {
+    const get = c => c < 0 ? '' : text[i][c].trim();
+    const who = P.map(p => ({ name: get(p.name), phone: get(p.phone).replace(/[^0-9+]/g, ''), people: 1, answers: get(p.job) ? { 職業: get(p.job) } : {} })).filter(w => w.name);
+    if (!who.length) continue;
+    who[0].people = Math.max(1, (Number(get(C.people)) || 0) - who.length + 1);
+    count[0] += 1; count[1] += who.length - 1 + who[0].people;
+    who.slice(1).forEach(w => { if (w.phone === who[0].phone) w.phone = ''; });
+    const mail = get(C.mail), show = get(C.show), from = get(C.from), time = C.at < 0 ? '' : real[i][C.at], isMail = /^[^@ ]+@[^@ ]+[.][^@ ]+$/.test(mail);
+    const tag = k => { const m = RegExp('[?&]' + k + '=([^&#]*)').exec(get(C.page)); try { return m ? decodeURIComponent(m[1]) : ''; } catch (e) { return m[1]; } };   // 沒有寫哪一版廣告，就看他是從哪個網址來的
+    if (mail && !isMail) who[0].answers['LINE ID'] = mail;
+    const row = { id: get(C.id) || get(C.at) + ' ' + who[0].phone, at: time && time.toISOString ? time.toISOString() : null, status: get(C.status), email: isMail ? mail : '', who: who,
+      memo: [show && show !== main ? '原本報的是 ' + (/[0-9]+[/][0-9]+[/][0-9]+/.exec(show) || [show])[0] + ' 那一場' : '', get(C.memo)].filter(String).join('，'), version: (get(C.version) || tag('utm_content')).split('?')[0],
+      source: /paid/.test(get(C.medium) || tag('utm_medium')) ? 'FB 廣告' : /^(fb|ig|meta)$|facebook|instagram/i.test(from) ? 'Facebook' : /^line/i.test(from) ? 'LINE' : !from || /^direct$/i.test(from) ? '直接打開' : from };
+    const old = who[0].phone && same[who[0].phone];
+    if (!old) { rows.push(row); same[who[0].phone] = row; continue; }
+    who.forEach(w => { if (!old.who.some(x => x.name === w.name)) old.who.push(Object.assign(w, w.phone === who[0].phone ? { phone: '' } : {})); });   // 同一支電話又報了一次：併在一起，多的人加進去
+    old.who[0].people = Math.max(old.who[0].people, who[0].people); old.who[0].answers = Object.assign({}, who[0].answers, old.who[0].answers); old.email = old.email || row.email;
+    if (row.memo && old.memo.indexOf(row.memo) < 0) old.memo = [old.memo, row.memo].filter(String).join('，');
+  }
+  return { event: s.event, url: s.url, title: book.getName() + '，' + tab.getName(), count: count, rows: rows };
+}
+
+function doPost(e) {   // LINE：有人按了「加 LINE 收提醒」，或是回答會不會來。其他的話不回，你在 LINE 官方帳號裡看得到
+  JSON.parse(e.postData.contents).events.forEach(x => {
+    const t = ((x.message && x.message.text) || '').trim(), user = x.source.userId, key = /我要收提醒 ([0-9a-f]{12})/.exec(t);
+    const reply = /^(1|１|會|會來|會到|我會到|我們都會到)$/.test(t) ? 'ok' : /^(2|２|不會|不能|不能來|不能來了|都不能來了)$/.test(t) ? 'off' : '';
+    const r = key ? ask({ join: { key: key[1], user } }) : reply ? ask({ say: { reply, user } }) : {};
+    if (r.reply) line('reply', { replyToken: x.replyToken, messages: [{ type: 'text', text: r.reply }] });
+  });
+  return HtmlService.createHtmlOutput('ok');   // 要用 HtmlService，LINE 才會收到「成功」
+}
+
+function ask(p) {
+  const r = UrlFetchApp.fetch(DB_URL + '/rest/v1/rpc/helper', { method: 'post', contentType: 'application/json', headers: { apikey: DB_KEY }, payload: JSON.stringify({ p: Object.assign({ key: PASS }, p) }) });
+  return JSON.parse(r.getContentText());
+}
+function line(way, data) {
+  UrlFetchApp.fetch('https://api.line.me/v2/bot/message/' + way, { method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + LINE_TOKEN }, payload: JSON.stringify(data) });
+}
+`;
+
+/* ---- 報到用的零件 ---- */
+function found() {   // 打三、四個數字就當電話末幾碼，其他找姓名和編號
+  const q = S.q.trim(), rows = [...D.signups].sort((a, b) => a.no.localeCompare(b.no, 'zh-Hant', { numeric: true })), end = /^\d{3,4}$/.test(q) ? rows.filter(r => r.phone.endsWith(q)) : [];
+  return end.length ? end : rows.filter(r => match(r, [r.name, r.phone, tel(r.phone), r.no, oldNo(r)]));
+}
+function doorList() {
+  const rows = found(), wait = rows.filter(r => r.came == null && (S.q || r.status !== 'off')), inside = rows.filter(r => r.came != null).sort((a, b) => b.came_at.localeCompare(a.came_at));
+  if (!rows.length) return h`<p class="none">${S.q ? '找不到這個人。沒有報名的，按「現場加一位」' : '還沒有人報名'}</p>`;
+  return h`${wait.length > 0 && h`<ul class="people">${wait.slice(0, 30).map(doorCard)}</ul>`}${wait.length > 30 && h`<p class="none">還有 ${wait.length - 30} 位，打電話末三碼比較快</p>`}
+    ${inside.length > 0 && h`<h2 style="margin:24px 0 12px">已經報到的 ${inside.length} 位</h2><ul class="people">${inside.slice(0, S.q ? 30 : 12).map(doorCard)}</ul>`}`;
+}
+const late = r => party(r).filter(x => x !== r && x.came == null && x.status !== 'off');   // 一起報名、還沒到的人
+function doorCard(r) {
+  const n = r.people, rest = late(r), pick = h`<select class="mark n" aria-label="${r.name}實際來幾人" data-ch="came" data-v="${r.id}"><option value="">人數不同</option>${Array.from({ length: Math.max(6, n + 2) }, (_, i) => h`<option value="${i + 1}">${i + 1} 人</option>`)}</select>`;
+  return r.came != null ? h`<li class="box came"><div class="line wide"><b>${r.name}</b><span>${at(r.came_at).split(' ')[1]} 報到，${r.came} 人</span></div>${rest.length > 0 && h`<p>一起報名的${names(rest)}還沒到</p>`}<div class="line">${pick}<button class="btn" data-do="out" data-v="${r.id}">取消報到</button></div></li>`
+    : h`<li class="box"><div class="line wide"><b>${r.name}</b><span>${r.phone ? h`末三碼 <b class="n">${r.phone.slice(-3)}</b>` : '沒留電話'}</span></div><p class="dim">${[rest.length ? `和${names(rest)}一起報名` : n + ' 人', STATUS[r.status], r.memo].filter(Boolean).join('，')}</p>
+      <div class="line">${rest.length ? h`<button class="btn go big" data-do="together" data-v="${r.id}">${rest.length + 1} 位一起報到</button><button class="btn" data-do="here" data-v="${r.id}">只有這一位</button>` : h`<button class="btn go big" data-do="here" data-v="${r.id}">報到 ${n} 人</button>${pick}`}</div></li>`;
+}
+function doorTools(e) {
+  const team = sharesOf('team'), door = sharesOf('door');
+  return h`<div class="two"><section class="box"><h2>找志工一起</h2><p class="dim">志工用自己的手機打開連結，就能幫忙傳簡訊、打電話確認，當天一起報到。看得到完整電話，只給信得過的人。</p>
+      <div class="line"><button class="btn go" data-do="team">複製志工連結</button></div>${team.map(shareRow)}</section>
+    <section class="box"><h2>門口自己報到</h2><p class="dim">印一張貼在門口，來的人自己掃、填電話，就完成報到。</p>
+      <div class="line"><button class="btn go" data-do="poster">門口 QR Code</button><button class="btn pc" data-do="print">列印簽到表</button></div>${door.map(shareRow)}<p class="dim pc">簽到表可以先印好，現場沒網路的時候用。</p></section></div>`;
+}
+
+/* ---- 成果用的零件 ---- */
+function result(e) {   // 報名和實際來的
+  const s = e.stats, rate = pct(s.came, s.people), n = k => sum(D.events, x => x.stats.came > 0 && x !== e ? x.stats[k] : 0), avg = pct(n('came'), n('people')), none = D.signups.filter(ONLY('none')).length;
+  const line = (t, a, b) => a > 0 && h`<tr><th scope="row"><b>${t}</b></th><td>${a} 人</td><td>${b} 人</td><td><b class="n">${pct(b, a)}%</b></td></tr>`;
+  if (!(s.came + s.walk)) return h`<section class="box"><h2>報名 ${s.people} 人，當天沒有報到紀錄</h2><p>有報到才算得出出席率。現在也可以到「報到」補按。</p></section>`;
+  return h`<section class="box"><h2>報名 ${s.people} 人，來了 ${s.came} 人，出席率 ${rate}%</h2><div class="meter"><i style="width:${Math.min(100, rate)}%"></i></div>
+    <p>${[s.walk > 0 && `另外現場加入 ${s.walk} 人，一共到場 ${s.came + s.walk} 人`, avg > 0 && `你其他活動平均出席率是 ${avg}%`, s.off > 0 && `有 ${s.off} 人事先說不能來`].filter(Boolean).map(x => x + '。')}</p>
+    <table class="tbl"><thead><tr><th>活動前怎麼回</th><th>報名</th><th>來了</th><th>出席率</th></tr></thead><tbody>${line('確定會來', s.ok, s.ok_came)}${line('沒有回覆', s.unsure, s.unsure_came)}</tbody></table>
+    ${rate > 0 && h`<p class="tip">下一場想坐滿 <input class="in" style="width:90px;height:40px;color:var(--ink)" type="number" min="1" aria-label="想坐滿幾人" data-in="seats" value="${S.seats}"> 人，大約要收 <b id="need">${need(s)}</b> 人報名。</p>`}
+    <div class="line">${none > 0 && h`<a class="btn" href="#${e.code}/list" data-do="next" data-v="none">看沒來的 ${none} 位</a>`}<a class="btn" href="#${e.code}/list" data-do="next" data-v="came">看有來的</a></div></section>`;
+}
+const need = s => Math.ceil((+S.seats || 0) / Math.min(1, s.came / s.people));
+
+const test = e => { const u = new URL(e.url || `${here}?e=${e.code}`); u.searchParams.set('preview', 1); return u.href; };
+function tagged(e, w) {   // 網址後面加上追蹤碼
+  const u = new URL(e.url || `${here}?e=${e.code}`), add = { utm_source: w.utm, utm_medium: w.medium, utm_content: w.ver && S.ver.trim() };
+  Object.entries(add).forEach(([k, v]) => { if (v) u.searchParams.set(k, v); });
+  return u.href;
+}
+const nice = url => { try { return decodeURI(url); } catch { return url; } };   // 給人看的，中文不要變成一堆 %E7
+function compare(list) {   // 兩版廣告哪個好。人數太少或差太近就老實說看不出來
+  const [a, b] = list.filter(x => x.v >= 30).map(x => ({ ...x, p: x.r / x.v })).sort((x, y) => y.p - x.p);
+  if (!b) return '';
+  const p = (a.r + b.r) / (a.v + b.v), gap = Math.sqrt(p * (1 - p) * (1 / a.v + 1 / b.v)), rate = x => `${x.name}每百人看有 ${Math.round(x.p * 100)} 人報名`;
+  return (a.p - b.p > 1.64 * gap ? `目前是${a.name}比較好。` : '兩版差不多，還看不出哪一版比較好。') + `${rate(a)}，${rate(b)}。`;
+}
+function rawLog() {
+  const seen = D.visits.filter(r => !S.src || from(r) === S.src), n = k => seen.filter(r => r.step === k).length, sources = [...new Set(D.visits.map(from))].map(t => [t, t]);
+  return h`<h2>每一筆流量紀錄</h2><p class="dim">一列是一個人來看一次網頁，圓點走到哪裡就是停在哪一步。${D.visits.length >= 5000 && '這裡只列出最近 5000 次。'}</p>
+    <div class="line"><div class="chips one">${chips([['all', '全部', seen.length], [1, '只看網頁', n(1)], [2, '按了沒填', n(2)], [3, '填到一半', n(3)], [4, '完成報名', n(4)]], 'only', S.only)}</div>
+      <select class="in" aria-label="來源" data-ch="src">${opts([['', '所有來源'], ...sources], S.src)}</select><button class="btn" data-do="excel">下載 Excel</button></div><div id="sheet">${sheet()}</div>`;
+}
+const linkOf = l => `${here}?${l.kind === 'door' ? 'c' : 's'}=${l.key}`;
+function shareRow(l) {
+  const e = now(), until = [[plus(e.day, 7), '活動後 7 天'], [e.day, '活動當天'], ['', '我自己關']], name = { num: '只看數字', list: '看得到名單', team: '志工用', door: '門口用' };
+  if (!until.some(x => x[0] === (l.until || ''))) until.push([l.until, md(l.until)]);
+  return h`<div class="shared ${!l.is_on && 'off'}"><div class="line wide"><b>${name[l.kind]}</b><span>${l.tries > 9 ? '密碼錯太多次，自動關掉了' : l.seen_at ? at(l.seen_at) + ' 打開過' : '還沒打開過'}</span></div>
+    <div class="line"><button class="btn" data-do="copy" data-v="${linkOf(l)}">複製連結</button>${l.pass && h`<button class="btn" data-do="copy" data-v="${l.pass}">複製密碼 ${l.pass}</button>`}<button class="btn" data-do="flip" data-v="${l.key}">${l.is_on ? '關掉' : '重新打開'}</button></div>
+    ${l.kind !== 'door' && h`<div class="line"><label>給誰<input data-ch="who" data-v="${l.key}" value="${l.who}" placeholder="可以不填"></label><label>用到<select data-ch="until" data-v="${l.key}">${opts(until, l.until)}</select></label>
+      ${l.kind === 'list' && h`<label>電話<select data-ch="phone" data-v="${l.key}">${opts([['', '只顯示末三碼'], ['1', '完整顯示']], l.full_phone ? 1 : '')}</select></label>`}</div>`}</div>`;
+}
+const oneLine = e => `<script src="${here.replace(/[^/]*$/, '')}signup.js" data-event="${e.code}"${e.contact ? ` data-contact="${e.contact.replace(/["<>]/g, '')}"` : ''}><\/script>`;
+
+/* ---- 新增活動、修改設定 ---- */
+function editor() {
+  const f = S.form, has = q => f.questions.some(x => x.q === q), own = f.questions.filter(x => !ASKS.some(a => a.q === x.q));
+  const put = (k, t, type = 'text', hint = '') => h`<label class="f">${t}<input data-f="${k}" type="${type}" value="${f[k]}" placeholder="${hint}"></label>`;
+  const tick = q => h`<label class="tick"><input type="checkbox" data-do="ask" data-v="${q}"${has(q) && h` checked`}>${q}</label>`;
+  return h`<div class="split"><div style="display:grid;gap:20px;min-width:0">
+      ${!f.old && D.events.length > 0 && h`<section class="box"><h2>照以前的活動做，只要改日期</h2><div class="chips">${byDate().slice(0, 8).map(e => h`<button class="chip" data-do="like" data-v="${e.code}" aria-pressed="${yes(f.like === e.code)}">${e.name}，${md(e.day)}</button>`)}</div></section>`}
+      <section class="box"><h2>活動資料</h2><div class="grid">${put('name', '活動名稱')}${put('place', '地點')}${put('day', '日期', 'date')}${put('start_time', '開始時間', 'time')}${put('end_time', '結束時間（可以不填）', 'time')}
+        ${!f.sheets && h`<label class="f">什麼時候停止報名<select data-f="close_rule">${opts(Object.entries(RULE), f.close_rule)}</select></label>`}</div></section>
+      ${!f.sheets && h`<section class="box"><h2>報名表要問什麼</h2><p class="dim">姓名和電話一定會問。之後改題目，舊的答案不會不見。</p><div class="grid" style="gap:10px">${[...ASKS, ...own].map(a => tick(a.q))}</div>
+        ${has('幾個人來') && h`<p class="line"><b>一張報名表最多</b><select class="in" data-f="max_party" aria-label="一張報名表最多幾人">${opts([2, 3, 4, 5, 6, 8, 10].map(n => [n, n + ' 人']), f.max_party)}</select></p>`}
+        <div class="line"><input class="in grow" id="newq" aria-label="自己加一題" placeholder="自己加一題"><input class="in grow" id="newo" aria-label="選項" placeholder="有選項就用、隔開"><label class="line"><input type="checkbox" id="newm">一定要填</label><button class="btn" data-do="addAsk">加上去</button></div></section>`}
+      <section class="box"><h2>其他，都可以不填</h2><div class="grid">${!f.sheets && put('max_people', '名額', 'number', '不限')}${put('contact', '洽詢的人和電話')}${!f.sheets && put('thanks', '報名完成後要說的話')}${put('url', '自己做的活動網頁網址', 'url', '沒有就用現成的報名頁')}</div></section>
+      <section class="box"><h2>名單在 Google 試算表的活動</h2><p class="dim">原本用 GAS 收報名的活動，網頁和試算表都不用改。把試算表打開，切到報名名單那一個分頁，網址整個複製貼在這裡，名單就會自動帶進來。</p>
+        <label class="f">試算表的網址<textarea data-f="sheets" style="min-height:92px;font-weight:400" placeholder="沒有就空著。有兩份就分兩行">${f.sheets}</textarea></label></section>
+      <div class="line save"><button class="btn go big" data-do="saveEvent">${f.old ? '儲存修改' : '建立活動'}</button>${f.old && h`<button class="btn" data-do="clone">複製成新活動</button>${!now().stats.signups && h`<button class="btn" data-do="dropEvent">刪除</button>`}`}</div></div>
+    ${f.sheets ? h`<aside>${f.old && sheetNote(now())}</aside>` : h`<aside><b>報名的人會看到這樣</b><div class="ec" id="preview" inert>${preview()}</div></aside>`}</div>`;
+}
+const preview = () => { const f = S.form; return new Html(EC.head({ ...f, name: f.name || '活動名稱', day: f.day || today(), time: f.start_time, end: f.end_time }) + `<form>${EC.form(f)}<span class="ec-go">送出報名</span></form>`); };
+
+/* ---- 主辦單位看的畫面 ---- */
+function hostPage() {
+  const d = D.host;
+  if (!d.ok) return h`<div class="gate"><form data-go="unlock"><h1>${d.name || '打不開這個連結'}</h1>
+    ${d.need_pass && h`<label class="f">請輸入給你的密碼<input name="pass" inputmode="numeric" autocomplete="off" placeholder="6 位數字"></label><button class="btn go big">打開</button>`}<p class="say" role="status">${d.message}</p></form></div>`;
+  const s = d.stats, tabs = { hostList: '報名名單', hostDays: '每天人數', hostFrom: '從哪裡來', hostLog: '流量紀錄' };
+  if (d.kind === 'num') delete tabs.hostList;
+  if (!d.visits.length) delete tabs.hostLog;   // 用原本網頁報名的活動，流量不在這裡
+  return h`<div class="host"><section class="head"><div><p>${info(d)}</p><h1>${d.name}，${s.people} 人報名</h1></div>
+      <dl class="nums">${[['今天多了', s.today_people, ' 人'], ['確定會來', s.ok, ' 人'], ...(s.steps[0] ? [['看過網頁', s.steps[0], ' 人']] : []), ...(s.came + s.walk > 0 ? [['已報到', s.came + s.walk, ' 人']] : [])].map(([t, v, u]) => h`<div><dt>${t}</dt><dd><b class="n">${v}</b><small>${u}</small></dd></div>`)}</dl><span></span></section>
+    <section class="pad"><div class="line"><div class="chips">${Object.entries(tabs).map(([k, t]) => h`<button class="chip" data-do="hostTab" data-v="${k}" aria-pressed="${yes(S.tab === k)}">${t}</button>`)}</div></div>
+      <div class="line">${S.tab === 'hostList' && h`<input class="in grow" type="search" aria-label="搜尋" data-in="q" value="${S.q}" placeholder="找姓名或電話">`}<button class="btn go" data-do="excel">下載 Excel</button><span class="dim">${d.kind === 'num' ? '這個連結只有數字，看不到姓名和電話。' : '只能看和下載。' + (d.full_phone ? '' : '電話只顯示末三碼。')}</span></div>
+      <div id="sheet">${sheet()}</div></section></div>`;
+}
+function teamPage() {   // 志工：通知和報到兩格，其他都看不到
+  const e = now();
+  return h`<div class="host"><section class="head"><div><p>${info(e)}，${left(e)}</p><h1>${e.name}</h1></div>
+      <nav class="tabs" aria-label="志工">${['tell', 'door'].map(k => h`<button data-do="hostTab" data-v="${k}"${cur(S.tab === k)}>${icon(k)}${PAGE[k]}${k === 'tell' && e.stats.waiting > 0 && h`<em>${e.stats.waiting}</em>`}</button>`)}</nav></section>
+    <section class="pad event">${TAB[S.tab]()}</section></div>`;
+}
+const loginPage = () => h`<div class="gate"><form data-go="login"><h1>活動報名中心</h1>
+  <label class="f">Email<input name="email" type="email" autocomplete="username" required></label><label class="f">密碼<input name="password" type="password" autocomplete="current-password" required></label>
+  <label class="line"><input type="checkbox" name="long" checked>記住我，這台不用每次登入</label><button class="btn go big">登入</button><p class="say" role="status">${S.msg}</p></form></div>`;
+
+function draw() {   // 照現在的狀態，把整個畫面重畫一次
+  const old = $('#scroll'), y = old && old.scrollTop, x = old && old.scrollLeft, key = S.page + S.ev + S.tab, el = document.activeElement, typing = el && el.dataset.in === 'q' ? el.selectionStart : null;
+  const page = () => h`<div class="app">${side()}<main>${S.page === 'home' ? home() : S.page === 'new' ? h`<section class="pad"><h1>新增活動</h1>${editor()}</section>` : eventPage()}</main></div>`;
+  $('#app').innerHTML = safe(S.page === 'host' ? hostPage() : S.page === 'team' ? teamPage() : me ? page() : loginPage());
+  if (typing != null && $('[data-in=q]') && draw.last === key) { const q = $('[data-in=q]'); q.focus({ preventScroll: true }); q.setSelectionRange(typing, typing); }
+  if (old && $('#scroll') && draw.last === key) $('#scroll').scrollTo(x, y);   // 表格停在原來的位置
+  else if (draw.last !== key) scrollTo(0, 0);
+  draw.last = key;
+}
+function toast(text, undo, bad) {   // 畫面下面的訊息，可以附一個「復原」
+  const el = $('#toast');
+  clearTimeout(toast.timer);
+  el.className = bad ? 'bad' : '';
+  el.innerHTML = safe(h`<span>${text}</span>${undo && h`<button>復原</button>`}`);
+  if (undo) $('button', el).onclick = () => run(el, async () => { await undo(); await load(); draw(); toast('復原了'); });
+  toast.timer = setTimeout(() => { el.innerHTML = ''; }, undo ? 9000 : 5000);
+}
+function say(text) {   // 出錯的訊息：小視窗和登入頁寫在表單裡，其他用下面的訊息
+  const el = $('dialog[open] .say') || $('.gate .say');
+  if (el) el.textContent = text; else toast(text, null, true);
+}
+
+
+/* ========== 5. 按下去做什麼 ========== */
+const row = id => D.signups.find(r => r.id === +id);
+const share = key => D.shares.find(l => l.key === key);
+function recount() {   // 改完名單，上面的數字馬上跟著變
+  const s = now().stats, good = D.signups.filter(r => r.status !== 'off' && r.source !== '現場'), yes = good.filter(r => r.status === 'ok'), no = good.filter(r => r.status !== 'ok'), came = list => sum(list, r => r.came || 0);
+  Object.assign(s, { signups: slips(good), people: people(good), waiting: slips(no), ok: people(yes), unsure: people(no), off: sum(D.signups, r => r.status === 'off' ? r.people : 0),
+    came: came(good), ok_came: came(yes), unsure_came: came(no), walk: came(D.signups.filter(r => r.source === '現場')) });
+}
+async function change(ids, patch, text) {   // 改一位，或一起報名的好幾位，改完可以復原。每一位要改的不一樣，patch 就寫成 r => ({...})
+  const rows = [ids].flat().map(row), next = rows.map(r => typeof patch === 'function' ? patch(r) : patch), before = rows.map((r, i) => Object.fromEntries(Object.keys(next[i]).map(k => [k, r[k]])));
+  const put = async list => { for (const [i, r] of rows.entries()) await save(r.id, list[i]); };
+  await put(next);
+  rows.forEach((r, i) => Object.assign(r, next[i])); recount(); draw();
+  toast(text, () => put(before));
+}
+const open_ = r => { const g = party(r).filter(x => x.came == null && ['new', 'called'].includes(x.status)); return g.length ? g : [r]; };   // 他和一起報名的人裡面，還沒回答的
+const told = (v, by, status, more) => {   // 記下傳過簡訊、打過電話，一起報名的一起記
+  const g = open_(row(v));
+  return change(g.map(r => r.id), r => ({ ...more, told: { ...r.told, ask: { by, at: new Date().toISOString() } }, status: status || (r.status === 'new' ? 'called' : r.status) }), `${names(g)}：${status ? STATUS[status] : by === '電話' ? '沒接到，晚點再打' : '傳過了，等他回覆'}`);
+};
+const enter = (list, n) => change(list.map(r => r.id), r => ({ came: n || r.people, came_at: new Date().toISOString(), status: r.status === 'off' ? 'ok' : r.status }), `${names(list)}，${n || people(list)} 人，請入場`);
+async function arrive(list, n) {   // 報到。list 是一位或好幾位，n 是人數跟報名的不一樣
+  S.q = '';
+  await enter(list, n);
+  if (innerWidth > 700) $('[data-in=q]').focus();   // 電腦可以直接打下一位，手機就不跳鍵盤
+}
+async function newShare(kind, until) {
+  const pass = kind === 'list' || kind === 'team' ? String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0') : '';
+  const [l] = await db('POST', 'shares', { event: S.ev, kind, pass, until });
+  await load(); draw();
+  return l;
+}
+const shareFor = async kind => sharesOf(kind).find(l => l.is_on && (!l.until || l.until >= today())) || newShare(kind, now().day);   // 志工和門口的連結一場一個就夠，用到活動當天
+async function tellChange(k, patch) { const e = now(), tell = { ...newTell(), ...e.tell, [k]: { ...tellOf(e, k), ...patch } }; await db('PATCH', 'events?code=eq.' + e.code, { tell }); e.tell = tell; toast('改好了'); }
+async function changeShare(key, patch, text) { await db('PATCH', 'shares?key=eq.' + key, patch); Object.assign(share(key), patch); draw(); toast(text); }
+async function again(text) { await load(); draw(); toast(text); }   // 改完資料，重新拿一次再畫
+const ask = (html, buttons) => new Promise(ok => {                  // 跳出小視窗，等對方按哪一個
+  const d = document.createElement('dialog'), end = x => { d.remove(); ok(x); };
+  d.innerHTML = safe(h`<div class="ask">${html}<div class="line">${buttons.map((t, i) => h`<button class="btn ${!i && 'go'}">${t}</button>`)}</div></div>`);
+  document.body.append(d);
+  d.querySelectorAll('button').forEach((b, i) => { b.onclick = () => end(i); });
+  d.oncancel = () => end(-1);
+  d.showModal();
+});
+const sure = async text => await ask(h`<p>${text}</p>`, ['確定', '先不要']) === 0;   // 重要的動作先問一聲
+
+const ACT = {   // 按鈕：data-do="名字" data-v="資料"
+  only(v) { S.only = v; S.max = 500; draw(); },
+  sort(v) { S.down = S.sort === +v && !S.down; S.sort = +v; redo(); },
+  more() { S.max += 500; redo(); },
+  view() { S.view = S.view === 'cards' ? 'sheet' : 'cards'; draw(); },
+  next(v) { S.next = v; },   // 換到名單時，直接篩好
+  hostTab(v) { Object.assign(S, { tab: v, sort: -1, q: '' }); draw(); },
+  logout() { leave(); S.msg = ''; draw(); },
+  async log() { S.log = true; S.only = 'all'; await load(); draw(); },
+  async excel() {
+    const t = table();
+    await giveFile(`${t.name} ${today()}.xlsx`, xlsx(t.cols.map(c => c.t), t.rows.map(r => t.cols.map(c => (c.x || c.v)(r)))));
+    toast(`下載好了，一共 ${t.rows.length} 筆`);
+  },
+  print() {
+    const e = now(), rows = D.signups.filter(r => r.status !== 'off').sort((a, b) => a.no.localeCompare(b.no, 'zh-Hant', { numeric: true }));
+    $('#print').innerHTML = safe(h`<h1>${e.name}簽到表</h1><p>${info(e)}，共 ${rows.length} 筆、${people(rows)} 人</p>
+      <table><thead><tr><th>編號</th><th>姓名</th><th>電話末三碼</th><th>人數</th><th>備註</th><th style="width:30%">簽名</th></tr></thead>
+      <tbody>${rows.map(r => h`<tr><td>${r.no}</td><td>${r.name}</td><td>${r.phone.slice(-3)}</td><td>${r.people}</td><td>${r.memo}</td><td></td></tr>`)}</tbody></table>`);
+    print();
+  },
+
+  // 通知
+  sms: v => told(v, '簡訊'),
+  async copyAsk(v) { await copyText(fill(tellOf(now(), 'ask').text, now(), row(v))); await told(v, '訊息'); toast('複製好了，貼給他就可以'); },
+  async call(v) {   // 按下去手機會撥出，講完回來選結果
+    const r = row(v), g = open_(r), many = people(g) > 1, n = await ask(h`<b style="font-size:20px">打給${r.name}</b><p class="n" style="font-size:28px">${tel(r.phone)}</p><p>講完選一個：</p>`, many ? [`${people(g)} 人都會來`, '只來一部分', '都不來了', '沒接到'] : ['確定會來', '不來了', '沒接到']);
+    if (many && n === 1 && g.length > 1) { S.split = party(r)[0].id; return told(v, '電話'); }   // 記下打過了，再一位一位選
+    if (many && n === 1) {
+      const k = r.people > 2 ? await ask(h`<b style="font-size:20px">${r.name}，來幾個人？</b>`, Array.from({ length: r.people - 1 }, (_, i) => `${i + 1} 人`)) : 0;
+      return k >= 0 && told(v, '電話', 'ok', { people: k + 1 });
+    }
+    if (n >= 0) await told(v, '電話', (many ? ['ok', '', 'off'] : ['ok', 'off'])[n]);
+  },
+  split(v) { S.split = +v; draw(); },   // 一起報名的人，分開記
+  markAll(v, el) { const k = el.dataset.to, g = open_(row(v)); return change(g.map(r => r.id), { status: k }, `${names(g)}：${STATUS[k]}`); },
+  async mailNow() { await tellChange('ask', { auto: true, now: true }); draw(); toast('10 分鐘內會寄出去'); },
+  async helper() { await copyText(HELPER()); toast('複製好了，到 script.google.com 開新專案貼上'); },
+
+  // 報到
+  here: v => arrive([row(v)]),
+  together: v => arrive([row(v), ...late(row(v))]),
+  out: v => change(v, { came: null, came_at: null }, `${row(v).name}：取消報到了`),
+  walkin() {
+    box.innerHTML = safe(h`<div class="ask"><h2>現場加一位</h2><form data-go="walkin" style="display:grid;gap:14px"><label class="f">姓名<input name="name" autocomplete="off"></label><label class="f">電話（可以不填）<input name="phone" type="tel" inputmode="tel"></label>
+      <label class="f">幾個人<input name="came" type="number" min="1" value="1"></label><p class="say" role="status"></p><div class="line"><button class="btn go big">報到</button><button type="button" class="btn" data-do="close">關閉</button></div></form></div>`);
+    box.showModal();
+  },
+  async scan() {   // 打開相機掃入場券，一個接一個，不用一直按
+    box.innerHTML = safe(h`<div class="scan"><video playsinline muted></video><p>把入場券的 QR Code 對準畫面</p><button class="btn go big" id="also" hidden></button><button class="btn" data-do="close">關閉</button></div>`);
+    box.showModal();
+    const video = $('video', box), msg = $('p', box), also = $('#also', box), show = (text, c, rest = []) => {   // rest：一起報名、還沒到的人，按一下就一起報到
+      msg.textContent = text; msg.className = c; also.hidden = !rest.length; also.textContent = `${names(rest)}也到了`;
+      also.onclick = () => run(also, async () => { await enter(rest); show(`${names(rest)}，請入場`, 'yes'); });
+    };
+    let cam;
+    try { [cam] = await Promise.all([navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }), EC.tool('jsqr@1.4.0/dist/jsQR.js', 'sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx')]); }
+    catch { return show('相機打不開。請用電話末三碼報到', 'no'); }
+    video.srcObject = cam; await video.play();
+    const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+    let last = '', until = 0;
+    while (box.open && video.isConnected) {
+      await new Promise(ok => setTimeout(ok, 120));
+      if (!video.videoWidth) continue;
+      c.width = 480; c.height = Math.round(480 * video.videoHeight / video.videoWidth); g.drawImage(video, 0, 0, c.width, c.height);
+      const hit = window.jsQR(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height), key = hit && (/[?&]t=([0-9a-f]{12})/.exec(hit.data) || [])[1];
+      if (!hit || (hit.data === last && Date.now() < until)) continue;
+      last = hit.data; until = Date.now() + 4000;
+      const r = key && D.signups.find(x => x.key === key);
+      if (!r) show('不是這一場的入場券', 'no');
+      else if (r.came != null) show(`${r.name}，${at(r.came_at).split(' ')[1]} 已經報到過了`, 'no');
+      else { try { await enter([r]); show(`${r.name}，${r.people} 人，請入場`, 'yes', late(r)); if (navigator.vibrate) navigator.vibrate(120); } catch (e) { show(e.message, 'no'); } }
+    }
+    cam.getTracks().forEach(t => t.stop());
+  },
+  async team() { const l = await shareFor('team'); await copyText(linkOf(l)); draw(); toast(`連結複製好了。密碼 ${l.pass}，請用另一則訊息傳`); },
+  async poster() {
+    const e = now(), l = await shareFor('door'), pic = await poster(e, linkOf(l));
+    draw();
+    if (await ask(h`<img src="${pic.toDataURL()}" alt="門口海報：報到請掃這裡" style="width:auto;max-width:100%;max-height:60vh;align-self:center;border:1px solid var(--line)">`, ['下載圖片', '關閉']) === 0) await giveFile(`門口報到 ${e.name}.png`, await new Promise(ok => pic.toBlob(ok)));
+  },
+
+  // 名單
+  mark(v, el) { const k = el.dataset.to; return change(v, { status: k }, `${row(v).name}：${STATUS[k]}`); },
+  add() { details({ answers: {}, people: 1 }); },
+  join(v) { details({ answers: {}, people: 1, lead: row(v).lead || row(v).id }); },   // 多一位一起來的人
+  open(v) { details(row(v)); },
+  close() { box.close(); },
+  async drop(v) {
+    const rest = party(row(v)).filter(x => x.id !== +v);
+    if (!await sure(`要刪掉「${row(v).name}」嗎？刪掉就找不回來了。${rest.length ? `一起報名的${names(rest)}會留著。` : ''}\n如果只是不來，選「不來了」就好。${row(v).src ? '\n他是從試算表帶進來的，試算表裡也要刪掉，不然會再帶進來。' : ''}`)) return;
+    await db('DELETE', 'signups?id=eq.' + v);
+    box.close(); await again('刪掉了');
+  },
+  cell(v, td) {   // 表格裡的格子，點一下直接改
+    if ($('input', td)) return;
+    const r = row(v), k = td.dataset.k, q = k.slice(1), old = String(k[0] === '?' ? r.answers[q] || '' : r[k]);
+    td.innerHTML = safe(h`<input value="${old}"${k === 'phone' && h` inputmode="tel"`}${k === 'people' && h` type="number" min="1"`}>`);
+    const input = $('input', td);
+    input.focus(); input.select();
+    input.onkeydown = e => { if (e.key === 'Enter') input.blur(); if (e.key === 'Escape') { input.value = old; input.blur(); } };
+    input.onblur = () => {
+      const x = input.value.trim(), patch = k === 'phone' ? { phone: digits(x) } : k === 'people' ? { people: Math.max(1, +x || 1) } : k === 'memo' || k === 'email' ? { [k]: x } : { answers: { ...r.answers, [q]: x } };
+      if (x === old) redo(); else run(td, () => change(v, patch, `${r.name}改好了`));
+    };
+  },
+
+  // 連結
+  way(v) { S.way = +v; draw(); },
+  async copy(v) { await copyText(v); toast('複製好了，可以貼上了'); },
+  copyUrl: () => ACT.copy(tagged(now(), WAYS[S.way])),
+  async qr() {
+    const e = now(), w = WAYS[S.way], name = `${e.name} ${w.t}${w.ver && S.ver ? ' ' + S.ver : ''}`, pic = await EC.qr(tagged(e, w));
+    if (await ask(h`<b>${name}</b><img src="${pic.toDataURL()}" alt="QR Code">`, ['下載圖片', '關閉']) === 0) await giveFile(`QR ${name}.png`, await new Promise(ok => pic.toBlob(ok)));
+  },
+  async share(kind) {   // 一按就好：預設用到活動後 7 天、電話只顯示末三碼，之後都可以改
+    const l = await newShare(kind, plus(now().day, 7));
+    await copyText(linkOf(l));
+    toast(l.pass ? '連結複製好了。密碼請用另一則訊息傳' : '連結複製好了，貼給對方就可以看');
+  },
+  async flip(v) { const on = !share(v).is_on; await changeShare(v, { is_on: on, tries: 0 }, on ? '重新打開了' : '關掉了，對方現在打不開'); },
+
+  // 新增、修改活動
+  ask(v, el) { const list = S.form.questions; S.dirty = true; S.form.questions = inOrder(el.checked ? [...list, ASKS.find(a => a.q === v)] : list.filter(q => q.q !== v)); draw(); },
+  addAsk() {
+    const q = $('#newq').value.trim(), options = $('#newo').value.split(/[、,，]/).map(x => x.trim()).filter(Boolean);
+    if (!q) return say('先寫題目');
+    if (S.form.questions.some(x => x.q === q)) return say('這一題已經有了');
+    S.dirty = true; S.form.questions = inOrder([...S.form.questions, { q, must: $('#newm').checked, ...(options.length && { options }) }]);
+    draw();
+  },
+  like(v) { S.form = { ...formOf(D.events.find(e => e.code === v)), day: '', url: '', sheets: '', old: false, code: '', like: v }; draw(); toast('帶進來了，選一下日期就好'); },
+  clone() { S.like = S.ev; location.hash = 'new'; },
+  async saveEvent() {
+    const f = S.form, data = {};
+    if (!f.name.trim() || !f.day) return say('活動名稱和日期一定要填');
+    if (f.url && !/^https?:\/\//.test(f.url)) return say('活動網頁網址要從 https:// 開始');
+    const sheets = f.sheets.split(/\s+/).filter(Boolean);
+    if (sheets.some(x => !/^https:\/\/docs\.google\.com\/spreadsheets\/(u\/\d+\/)?d\//.test(x))) return say('試算表的網址要從 https://docs.google.com/spreadsheets/ 開始');
+    data.sheets = sheets.map(url => (f.old && now().sheets.find(x => x.url === url)) || { url });
+    ['name', 'place', 'day', 'start_time', 'close_rule', 'contact', 'thanks', 'url', 'questions'].forEach(k => { data[k] = f[k]; });
+    data.start_time ||= '14:00'; data.end_time = f.end_time || null; data.max_people = +f.max_people || null; data.max_party = +f.max_party || 2;
+    if (f.old) { await db('PATCH', 'events?code=eq.' + f.code, data); S.dirty = false; await load(); S.form = formOf(now()); draw(); return toast(sheeted(now()) ? '存好了' : '存好了，報名網頁已經跟著變'); }
+    // 活動代碼自動取：月日加年份，例如 0313-27；同一天有兩場就再加 b、c
+    const base = f.day.slice(5).replace('-', '') + '-' + f.day.slice(2, 4);
+    data.tell = { ...newTell(), ...f.tell };
+    delete (data.tell.ask = { ...data.tell.ask }).now;
+    data.code = [base, ...[...'bcdefghijk'].map(c => base + c)].find(c => !D.events.some(e => e.code === c));
+    await db('POST', 'events', data);
+    S.dirty = false; location.hash = data.code + '/link'; toast('建好了，報名網址在這裡');
+  },
+  async dropEvent() {
+    if (!await sure(`要刪掉「${S.form.name}」這場活動嗎？流量紀錄和分享連結也會一起不見。`)) return;
+    await db('DELETE', 'events?code=eq.' + S.form.code);
+    S.dirty = false; location.hash = 'home'; toast('刪掉了');
+  }
+};
+
+const CHANGE = {   // 選單和格子：data-ch="名字" data-v="資料"
+  status: (id, v) => change(id, { status: v }, `${row(id).name}：${STATUS[v]}`),
+  src(_, v) { S.src = v; draw(); },
+  event(_, v) { location.hash = v; },
+  came: (id, v) => arrive([row(id)], +v),
+  less: (id, v) => change(id, { people: +v, status: 'ok' }, `${row(id).name}：只來 ${v} 人`),
+  async askDays(_, v) { const e = now(); await db('PATCH', 'events?code=eq.' + e.code, { ask_days: +v }); await again(`改好了，${week(plus(e.day, -v))}開始問`); },
+  auto: (k, v) => tellChange(k, { auto: v }),
+  text: (k, v) => tellChange(k, { text: v.trim() || TELL[k].text }),
+  async line(_, v) { await setting('line_id', v.trim() && '@' + v.trim().replace(/^@/, '')); draw(); toast('記下來了'); },
+  who: (key, v) => changeShare(key, { who: v.trim() }, '記下來了'),
+  until: (key, v) => changeShare(key, { until: v || null }, '改好了'),
+  phone: (key, v) => changeShare(key, { full_phone: !!v }, v ? '改成完整電話，已經給出去的連結也會看到' : '改好了'),
+  async state(code, v) {
+    const e = D.events.find(x => x.code === code), put = x => db('PATCH', 'events?code=eq.' + code, { status: x });
+    if (v !== 'open' && !await sure(`「${e.name}」要改成「${STATE[v]}」嗎？\n這場活動的每個網頁會一起停止報名。`)) return draw();
+    await put(v); await load(); draw(); toast(`${e.name}：${STATE[v]}`, () => put(e.status));
+  }
+};
+
+const SUBMIT = {   // 表單：data-go="名字"
+  async login(f) {
+    const r = await EC.send('POST', '/auth/v1/token?grant_type=password', { email: f.email.value.trim(), password: f.password.value });
+    if (!r.ok) return say('Email 或密碼不對');
+    keep(r.data, f.long.checked);
+    if (await db('POST', 'rpc/is_admin', {}) !== true) { leave(); return say('這個帳號還沒有後台權限'); }
+    S.msg = ''; await route();
+  },
+  unlock: f => openShare(f.pass.value.trim()),
+  async walkin(f) {   // 沒報名就來的
+    const v = k => f[k].value.trim(), n = Math.max(1, +v('came') || 1);
+    if (!v('name')) return say('姓名一定要填');
+    if (S.page === 'team') await save(null, { name: v('name'), phone: v('phone'), came: n });
+    else await db('POST', 'signups', { event: S.ev, name: v('name'), phone: digits(v('phone')), people: n, came: n, came_at: new Date().toISOString(), status: 'ok', source: '現場' });
+    box.close(); await again(`${v('name')}，${n} 人，請入場`);
+  },
+  async person(f) {
+    const old = f.dataset.v && row(f.dataset.v), e = now(), { data } = EC.read(f, e), more = data.mates, source = '手動新增';
+    if (!data.name) return say('姓名一定要填');
+    const before = { ...(old && old.answers) };   // 以前的題目留著，現在的題目用新填的
+    e.questions.forEach(q => delete before[q.q]);
+    data.answers = { ...before, ...data.answers };
+    data.phone = digits(data.phone);
+    delete data.mates;
+    if (!f.elements.people || more.length) delete data.people;   // 每一位都有名字，就一人一列
+    if (!f.memo) delete data.memo;
+    if (!f.email) delete data.email;
+    if (old) await db('PATCH', 'signups?id=eq.' + old.id, data);
+    else {
+      const [r] = await db('POST', 'signups', { ...data, event: e.code, source, ...(f.dataset.lead && { lead: +f.dataset.lead }) });
+      for (const m of more.filter(m => m.name)) await db('POST', 'signups', { ...m, phone: digits(m.phone), event: e.code, source, lead: r.id });
+    }
+    box.close(); await again(old ? '改好了' : `${[data, ...more.filter(m => m.name)].map(m => m.name).join('、')}加進名單了`);
+  }
+};
+const digits = t => t.normalize('NFKC').replace(/\D/g, '');
+
+function details(r) {   // 小視窗：幫人登記，或打開一位來看和改。題目跟報名表用同一份
+  const e = now(), gone = Object.keys(r.answers).filter(q => !e.questions.some(x => x.q === q)), g = r.id ? party(r).filter(x => x !== r) : r.lead ? party(row(r.lead)) : [];
+  EC.style();
+  box.innerHTML = safe(h`<div class="ec"><h2>${r.no || (r.lead ? `和${names(g)}一起來的人` : '幫人登記')}</h2>${r.id && h`<p class="ec-note">${at(r.created_at)} 報名，${from(r)}${oldNo(r) && h`<br>原本的編號 ${oldNo(r)}`}</p>`}
+    ${r.id && g.length > 0 && h`<p>一起報名：${g.map(x => h`<button class="link" data-do="open" data-v="${x.id}">${x.name}</button> `)}</p>`}
+    <form data-go="person" data-v="${r.id}" data-lead="${!r.id && r.lead}">${new Html(EC.form(e, !!(r.id || r.lead)))}${gone.map(q => h`<p>${q}：${r.answers[q]}</p>`)}<p class="say" role="status"></p><button class="ec-go">${r.id ? '儲存' : '加進名單'}</button></form>
+    <div class="line" style="margin-top:12px"><button class="btn" data-do="close">關閉</button>${r.id && h`<button class="btn" data-do="join" data-v="${r.id}">多一位一起來</button><button class="btn" data-do="drop" data-v="${r.id}">刪除這一位</button>`}</div></div>`);
+  const form = $('form', box), f = form.elements, set = (k, v) => { if (f[k] && v != null) f[k].value = v; };
+  ['name', 'phone', 'people', 'memo', 'email'].forEach(k => set(k, r[k]));
+  e.questions.forEach((q, i) => set('q' + i, r.answers[q.q]));
+  form.onchange = () => EC.mates(form);
+  if (!box.open) box.showModal();
+}
+const formOf = e => ({ ...e, old: true, sheets: e.sheets.map(x => x.url).join('\n'), start_time: e.start_time.slice(0, 5), end_time: (e.end_time || '').slice(0, 5), max_people: e.max_people || '', questions: [...e.questions] });
+const blank = () => ({ name: '', place: '', day: '', start_time: '14:00', end_time: '', close_rule: 'day', max_people: '', max_party: 2, contact: '', thanks: '', url: '', sheets: '', questions: ASKS.filter(a => a.kind) });
+const inOrder = list => [   // 常用的題目、自己加的、備註排最後
+  ...ASKS.filter(a => a.kind !== 'memo' && list.some(q => q.q === a.q)), ...list.filter(q => !ASKS.some(a => a.q === q.q)), ...list.filter(q => q.kind === 'memo')
+];
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); } catch {   // 舊手機的做法
+    const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); document.execCommand('copy'); t.remove();
+  }
+}
+async function poster(e, url) {   // 貼在門口的海報，A4 大小
+  const c = document.createElement('canvas'), g = c.getContext('2d'), code = await EC.qr(url);
+  const say = (t, y, size, color, w = 700) => { g.fillStyle = color; g.font = `${w} ${size}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif`; g.fillText(t, 620, y, 1100); };
+  c.width = 1240; c.height = 1754; g.textAlign = 'center'; g.imageSmoothingEnabled = false;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 1240, 1754); g.fillStyle = '#00463c'; g.fillRect(0, 0, 1240, 440);
+  say('報到請掃這裡', 220, 140, '#fff'); say(e.name, 350, 64, '#e4f5c4'); g.drawImage(code, 210, 480, 820, 820);
+  say('填報名時留的電話，就完成報到', 1420, 60, '#10201c'); say('不方便用手機的，請直接找服務台', 1520, 48, '#4b5b55', 400); say(info(e), 1670, 40, '#4b5b55', 400);
+  return c;
+}
+
+// 按、選、打字都從這裡進來，再分給上面對應的動作
+async function run(el, job) {
+  el.classList.add('busy');
+  try { await job(); } catch (e) { say(e.message === 'Failed to fetch' ? '連不上資料庫，請看一下網路' : e.message); }
+  el.classList.remove('busy');
+}
+document.addEventListener('click', ev => { const b = ev.target.closest('[data-do]'); if (b) run(b, () => ACT[b.dataset.do](b.dataset.v, b)); });
+document.addEventListener('submit', ev => { const f = ev.target.closest('[data-go]'); if (f) { ev.preventDefault(); run(f, () => SUBMIT[f.dataset.go](f)); } });
+document.addEventListener('change', ev => { const el = ev.target, d = el.dataset; if (d.ch) run(el, () => CHANGE[d.ch](d.v, el.type === 'checkbox' ? el.checked : el.value)); });
+document.addEventListener('input', ev => {
+  const el = ev.target, d = el.dataset;
+  if (d.in) S[d.in] = el.value;
+  if (d.in === 'q') { S.max = 500; redo(); }                                              // 搜尋
+  if (d.in === 'seats') $('#need').textContent = need(now().stats);
+  if (d.in === 'ver') $('#addr').textContent = nice(tagged(now(), WAYS[S.way]));                // 哪一版廣告
+  if (d.f) { S.form[d.f] = el.value; S.dirty = true; if ($('#preview')) $('#preview').innerHTML = safe(preview()); }   // 活動資料，預覽跟著變
+});
+
+
+for (const [name, on] of [['compositionstart', true], ['compositionend', false]]) document.addEventListener(name, () => { S.typing = on; });   // 注音還沒選字的時候，不要自動更新
+document.addEventListener('keydown', ev => {   // 報到：打完末三碼按 Enter，只有一個人就直接報到
+  if (ev.key !== 'Enter' || ev.isComposing || ev.target.dataset.in !== 'q' || !$('[data-do=here]')) return;
+  const rows = found().filter(r => r.came == null);
+  if (!S.q || rows.length !== 1) return;
+  if (late(rows[0]).length) { ev.preventDefault(); $('[data-do=together]').focus(); } else run(ev.target, () => arrive(rows));   // 有一起報名的人，先停在按鈕上，看是一起到還是一個人到
+});
+
+
+/* ========== 6. 下載 Excel ========== */
+// 直接組成 .xlsx，電話開頭的 0 才不會不見。.xlsx 其實就是一個 zip，裡面包六個小檔
+function xlsx(head, rows) {
+  const clean = v => String(v ?? '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '').replace(/[&<>]/g, esc);
+  const cell = (v, i, n) => typeof v === 'number' ? `<c r="${letter(i)}${n}"><v>${v}</v></c>`
+    : `<c r="${letter(i)}${n}" t="inlineStr"${n === 1 ? ' s="1"' : ''}><is><t xml:space="preserve">${clean(v)}</t></is></c>`;
+  const lines = [head, ...rows].map((r, n) => `<row r="${n + 1}">${r.map((v, i) => cell(v, i, n + 1)).join('')}</row>`).join('');
+  const size = v => sum([...String(v ?? '')], c => c > '\xff' ? 2 : 1);   // 中文字算兩格寬
+  const cols = head.map((t, i) => `<col min="${i + 1}" max="${i + 1}" width="${Math.min(50, Math.max(size(t), ...rows.slice(0, 200).map(r => size(r[i]))) + 3)}" customWidth="1"/>`).join('');
+
+  const O = 'http://schemas.openxmlformats.org/', M = O + 'spreadsheetml/2006/main', R = O + 'officeDocument/2006/relationships', P = O + 'package/2006/';
+  const T = 'application/vnd.openxmlformats-officedocument.spreadsheetml.', font = 'sz val="12"/><name val="Microsoft JhengHei"/>', plain = 'numFmtId="0" borderId="0"';
+  const files = {
+    '[Content_Types].xml': `<Types xmlns="${P}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+      <Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${T}sheet.main+xml"/>
+      <Override PartName="/xl/worksheets/sheet1.xml" ContentType="${T}worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="${T}styles+xml"/></Types>`,
+    '_rels/.rels': `<Relationships xmlns="${P}relationships"><Relationship Id="r1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    'xl/workbook.xml': `<workbook xmlns="${M}" xmlns:r="${R}"><sheets><sheet name="資料" sheetId="1" r:id="r1"/></sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${P}relationships"><Relationship Id="r1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="r2" Type="${R}/styles" Target="styles.xml"/></Relationships>`,
+    'xl/styles.xml': `<styleSheet xmlns="${M}"><fonts count="2"><font><${font}</font><font><b/><${font}</font></fonts>
+      <fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAFAF2"/></patternFill></fill></fills>
+      <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf ${plain} fontId="0" fillId="0"/></cellStyleXfs>
+      <cellXfs count="2"><xf ${plain} fontId="0" fillId="0" xfId="0"/><xf ${plain} fontId="1" fillId="2" xfId="0" applyFont="1" applyFill="1"/></cellXfs>
+      <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
+    'xl/worksheets/sheet1.xml': `<worksheet xmlns="${M}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+      <cols>${cols}</cols><sheetData>${lines}</sheetData><autoFilter ref="A1:${letter(head.length - 1)}${rows.length + 1}"/></worksheet>`
+  };
+  return zip(files, T + 'sheet');
+}
+function zip(files, type) {
+  const text = new TextEncoder(), bytes = (...list) => list.flatMap(([v, n]) => Array.from({ length: n }, (_, i) => v >>> 8 * i & 255));
+  const table = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ n >>> 1 : n >>> 1; return n; });
+  const check = data => { let c = -1; for (const b of data) c = table[(c ^ b) & 255] ^ c >>> 8; return ~c; };
+  const body = [], index = [];
+  let pos = 0;
+  for (const [name, content] of Object.entries(files)) {
+    const n = text.encode(name), data = text.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + content.replace(/>\n\s+</g, '><'));
+    const about = bytes([20, 2], [2048, 2], [0, 4], [33, 2], [check(data), 4], [data.length, 4], [data.length, 4], [n.length, 2], [0, 2]);
+    body.push(new Uint8Array([80, 75, 3, 4, ...about]), n, data);
+    index.push(new Uint8Array([80, 75, 1, 2, 20, 0, ...about, ...bytes([0, 6], [0, 4], [pos, 4])]), n);
+    pos += 30 + n.length + data.length;
+  }
+  const count = index.length / 2;
+  return new Blob([...body, ...index, new Uint8Array([80, 75, 5, 6, ...bytes([0, 4], [count, 2], [count, 2], [sum(index, x => x.length), 4], [pos, 4], [0, 2])])], { type });
+}
+function giveFile(name, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name.replace(/[\\/:*?"<>|]/g, ' ');
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
+}
+
+
+/* ========== 7. 開始 ========== */
+async function route() {   // 網址 # 後面寫的是哪一場、哪一格，例如 #0313-27/list
+  if (!me) return draw();
+  if (S.dirty && !await sure('剛剛填的還沒存，要放棄嗎？')) { history.replaceState(null, '', S.hash); return draw(); }   // 不放棄就留在原來那一頁
+  S.dirty = false; S.hash = location.hash || '#home';
+  const [a = '', b] = location.hash.slice(1).split('/'), before = S.page + S.ev;
+  S.ev = ['', 'home', 'new'].includes(a) ? '' : a;
+  S.page = S.ev ? (PAGE[b] ? b : '') : a || 'home';
+  if (before !== S.page + S.ev) Object.assign(S, { q: '', only: S.next || 'all', src: '', sort: -1, max: 500, log: false, split: 0 });   // 換頁就從頭開始
+  S.next = '';
+  await load();
+  if (S.ev && !now()) { S.ev = ''; S.page = 'home'; }   // 活動不在了
+  if (!S.page) S.page = daysTo(now()) < 0 ? 'sum' : daysTo(now()) ? (now().stats.signups ? 'list' : 'link') : 'door';   // 沒說要看哪一格，就看現在最需要的：當天看報到，辦完看成果
+  if (S.page === 'new') { S.form = blank(); EC.style(); if (S.like) { ACT.like(S.like); S.like = ''; return; } }
+  if (S.page === 'set') { S.form = formOf(now()); EC.style(); }
+  draw();
+}
+const start = () => run($('#app'), route);
+
+function openPage(url) {   // 看網址 ? 後面帶什麼，決定打開哪一種畫面
+  if (!EC.url) {
+    $('#app').innerHTML = safe(h`<div class="gate"><form><h1>還沒接上資料庫</h1><p>請打開 signup.js，把最上面兩行（DB_URL 和 DB_KEY）填好。</p></form></div>`);
+  } else if (url.get('e')) {      // ?e=活動代碼：現成的報名頁
+    $('#app').innerHTML = '<div class="gate light"><main></main></div>';
+    EC.mount($('main'), url.get('e'), { title: true });
+  } else if (url.get('t') || url.get('c')) {   // ?t=代碼：入場券。?c=代碼：門口自己報到
+    $('#app').innerHTML = '<div class="gate light"><main></main></div>';
+    if (url.get('t')) EC.ticket($('main'), url.get('t')); else EC.door($('main'), url.get('c'));
+  } else if (url.get('s')) {      // ?s=亂碼：給主辦單位看的，或志工用的
+    Object.assign(S, { page: 'host', ev: '', key: url.get('s'), tab: 'hostDays', q: '', only: 'all', src: '', sort: -1, max: 500 });
+    let pass = null; try { pass = localStorage['ec_pass_' + S.key] || null; } catch {}   // 志工的手機記住密碼，切去傳簡訊再回來才不用重打
+    openShare(pass);
+  } else start();                 // 後台
+}
+async function openShare(pass) {
+  const d = await EC.call('share_view', { link: S.key, pass }).catch(() => ({ message: '暫時連不上，請過幾分鐘再打開一次。' }));
+  if (d.kind === 'team') {
+    teamData(d); Object.assign(S, { page: 'team', ev: d.event.code, pass, tab: d.event.day === today() ? 'door' : 'tell' });
+    try { localStorage['ec_pass_' + S.key] = pass; } catch {}
+  } else { D.host = d; if (d.signups) S.tab = 'hostList'; }
+  draw();
+}
+addEventListener('hashchange', start);
+addEventListener('beforeunload', ev => { if (S.dirty) ev.preventDefault(); });   // 填到一半關掉網頁，瀏覽器會先問
+const quiet = () => refresh().catch(() => {});   // 自動更新失敗就算了，下一分鐘再試
+setInterval(quiet, 15e3);
+document.addEventListener('visibilitychange', quiet);
+openPage(new URLSearchParams(location.search));
+</script>
+</body>
+</html>
