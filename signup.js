@@ -39,6 +39,7 @@
   const clock = t => tw(t).slice(11, 16);                             // → 13:42
   const dash = p => /^09\d{8}$/.test(p) ? `${p.slice(0, 4)}-${p.slice(4, 7)}-${p.slice(7)}` : p;
   const digits = t => String(t || '').normalize('NFKC').replace(/\D/g, '');
+  const helper = who => who ? `<p class="ec-note">有問題請找：${esc(who).replace(/0[\d-]{8,12}/g, n => `<a href="tel:${digits(n)}">${n}</a>`)}</p>` : '';   // 洽詢的電話，按了就能打
 
 
   /* ---------- 跟資料庫說話 ---------- */
@@ -143,7 +144,7 @@
     box.innerHTML = '<p class="ec-note">正在打開報名表…</p>';
     const list = await tryCall('event_info', { codes });
     const contact = (list && list.length && list[0].contact) || opt.contact || '';
-    const help = contact ? `<p class="ec-note">有問題請找：${esc(contact)}</p>` : '';
+    const help = helper(contact);
     if (!list || !list.length) {
       box.innerHTML = `<p class="ec-note">${list ? '找不到這場活動。' : '報名系統暫時連不上，請過幾分鐘再打開一次。'}</p>${help}`;
       return;
@@ -229,7 +230,7 @@
     const r = await tryCall('ticket', { ticket_key: key });
     if (!r || !r.ok) { box.innerHTML = `<p class="ec-note">${esc(r ? r.message : '暫時連不上，請過幾分鐘再打開一次。')}</p>`; return; }
     document.title = r.event.name + '入場券';
-    show(box, r, { help: r.event.contact ? `<p class="ec-note">有問題請找：${esc(r.event.contact)}</p>` : '' });
+    show(box, r, { help: helper(r.event.contact) });
   }
   function show(box, r, more) {   // more.phone 有值就是剛報名完；more.split 是一起報名的人分開回答
     const e = r.event, me = r.me, all = [me, ...(r.mates || [])], many = all.length > 1, link = x => EC.site + '?t=' + x.key, today = tw(Date.now()).slice(0, 10), fresh = 'phone' in more;
@@ -360,14 +361,14 @@
 .ec-head{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center;margin:-26px -24px 24px;padding:24px;background:var(--ec-main,#00463c);color:#fff}.ec .ec-head p{margin:0}.ec .ec-head a{color:inherit;white-space:nowrap}
 .ec-date{min-width:84px;padding:10px 8px;border-radius:12px;background:var(--ec-soft,#e4f5c4);color:#10201c;text-align:center;font-size:15px;line-height:1.35}.ec-date b{display:block;font-size:26px}
 .ec form{display:grid;gap:18px;margin:0}.ec fieldset{border:0;margin:0 0 4px;padding:0;min-width:0}.ec legend{padding:0;margin-bottom:4px;font-weight:700}
-.ec-f{display:grid;gap:5px;font-weight:700}
+.ec-f{display:grid;gap:5px;font-weight:700}.ec .ec-f,.ec .ec-agree,.ec .ec-pick{margin:0!important}.ec .ec-wide{margin-top:8px!important}.ec .ec-note a{color:inherit;white-space:nowrap}
 .ec-f input,.ec-f select{width:100%;height:56px;padding:0 16px;border:1.5px solid #7b8a84;border-radius:12px;background:#fff;font-weight:400}
 .ec-f input::placeholder{color:#5f6e68}
 .ec-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:10px}
 .ec-pick{position:relative;display:block;cursor:pointer}.ec-pick input{position:absolute;top:0;left:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
 .ec-pick span{display:flex;align-items:center;justify-content:center;min-height:56px;padding:8px 16px;border:2px solid #b3beb8;border-radius:12px;font-weight:700}
 .ec-pick input:checked+span{border-color:var(--ec-main,#00594b);background:var(--ec-soft,#e4f5c4)}.ec-pick input:disabled+span{background:#e8ecea;color:#404c47}
-.ec-wide{margin-top:8px}.ec-wide span{justify-content:space-between;gap:12px}.ec-wide b{white-space:nowrap}
+.ec-wide span{justify-content:space-between;gap:12px}.ec-wide b{white-space:nowrap}
 .ec-agree{display:grid;grid-template-columns:28px 1fr;gap:12px;cursor:pointer}.ec-agree input{width:28px;height:28px;margin:0;accent-color:var(--ec-main,#00594b)}
 .ec-go,.ec-more{display:flex;align-items:center;justify-content:center;width:100%;min-height:60px;border-radius:12px;font-size:20px!important;cursor:pointer;text-decoration:none}
 .ec .ec-go,.ec .ec-more{font-weight:700}.ec .ec-go{border:0;background:var(--ec-main,#00594b);color:#fff}.ec .ec-go:disabled{opacity:.6}.ec .ec-more{margin:12px 0;border:2px solid currentColor;background:none;color:inherit}
