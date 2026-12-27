@@ -318,12 +318,13 @@ const visitCols = [
   { t: '停留多久', v: r => r.seconds, s: r => stay(r.seconds), x: r => stay(r.seconds) },
   dot(0), dot(1), dot(2), dot(3)
 ];
+const telOf = r => (r.phone !== '***' && r.phone) || ((r.lead && (D.host || D).signups.find(x => x.id === r.lead)) || {}).phone || '';   // 一起報名、留同一支電話的，第二位也顯示那一支
 function signupCols(questions, rows, mine) {   // mine：是你自己的後台，可以改。k 是資料庫的欄位，有寫 k 的格子點一下就能改
   const asked = questions.filter(q => !['people', 'memo', 'email'].includes(q.kind)).map(q => q.q), has = k => rows.some(r => r[k] != null && r[k] !== '');
   const all = [...new Set([...asked, ...rows.flatMap(r => Object.keys(r.answers))])], team = groups(rows);   // 後來拿掉的題目，舊答案也看得到
   return [
     { t: '姓名', v: r => r.name, h: r => mine ? h`<button class="link" data-do="open" data-v="${r.id}">${r.name}</button>` : h`<b>${r.name}</b>` },
-    { t: '電話', k: 'phone', v: r => r.phone, s: r => tel(r.phone), x: r => tel(r.phone) },
+    { t: '電話', k: 'phone', v: r => r.phone, s: r => tel(telOf(r)), x: r => tel(telOf(r)) },
     { t: '會不會來', v: r => Object.keys(STATUS).indexOf(r.status), s: r => STATUS[r.status], x: r => STATUS[r.status], h: mine && mark },
     { t: '人數', k: 'people', v: r => r.people, c: 'num' },
     ...(has('lead') ? [{ t: '一起報名的人', v: r => names(team.get(r.lead || r.id).filter(x => x !== r)), c: 'long' }] : []),
@@ -347,7 +348,7 @@ const match = (r, words) => words.join(' ').toLowerCase().includes(S.q.trim().to
 const ONLY = k => r => k === 'all' || (k === 'came' ? r.came != null : k === 'none' ? r.came == null && r.status !== 'off' : r.status === k);   // 名單上面的篩選
 const TABLES = {   // 有哪幾張表：名稱、欄位、資料、右下角的合計
   list() {
-    const rows = D.signups.filter(r => ONLY(S.only)(r) && match(r, [r.no, oldNo(r), r.name, r.phone, tel(r.phone), r.email, r.memo, ...Object.values(r.answers)]));
+    const rows = D.signups.filter(r => ONLY(S.only)(r) && match(r, [r.no, oldNo(r), r.name, telOf(r), tel(telOf(r)), r.email, r.memo, ...Object.values(r.answers)]));
     return { name: now().name + '報名名單', cols: signupCols(now().questions, D.signups, true), rows, total: `${slips(rows)} 筆，${people(rows)} 人` };
   },
   sum() {
@@ -356,7 +357,7 @@ const TABLES = {   // 有哪幾張表：名稱、欄位、資料、右下角的�
     return { name: now().name + '流量紀錄', cols: [...visitCols, { t: '報名編號', v: r => no[r.id] || '' }], rows, total: `${rows.length} 次，另外扣掉機器人 ${now().stats.bots} 次` };
   },
   hostList() {
-    const d = D.host, rows = d.signups.filter(r => match(r, [r.name, r.phone, tel(r.phone)])), ask = d.questions.filter(q => d.full_phone || q.q !== 'LINE ID');
+    const d = D.host, rows = d.signups.filter(r => match(r, [r.name, telOf(r), tel(telOf(r))])), ask = d.questions.filter(q => d.full_phone || q.q !== 'LINE ID');
     return { name: d.name + '報名名單', cols: signupCols(ask, d.signups), rows, total: `${slips(rows)} 筆，${people(rows)} 人` };
   },
   hostDays() {
@@ -394,7 +395,7 @@ const replies = r => { const known = now().questions.map(q => q.q); return [...k
 function person(r) {   // 名單的卡片，一個人一張，手機上最好用
   return h`<li class="box"><div class="line wide"><b>${r.name}</b><button class="link" data-do="open" data-v="${r.id}">看全部、修改</button></div>
     <p class="dim">${[party(r).length > 1 ? `和${names(party(r).filter(x => x !== r))}一起報名` : r.people + ' 人', r.came != null && `來了 ${r.came} 人`, ...replies(r), r.memo].filter(Boolean).join('，')}<br><small>${at(r.created_at)}，${from(r)}</small></p>
-    ${r.phone && h`<div class="line"><a class="btn" href="tel:${r.phone}">${icon('phone')}${tel(r.phone)}</a></div>`}${mark(r)}</li>`;
+    ${telOf(r) && h`<div class="line"><a class="btn" href="tel:${telOf(r)}">${icon('phone')}${tel(telOf(r))}</a></div>`}${mark(r)}</li>`;
 }
 const yes = x => x ? 'true' : 'false';
 const chips = (list, todo, on) => list.map(([k, t, n]) => h`<button class="chip" data-do="${todo}" data-v="${k}" aria-pressed="${yes(on === String(k))}">${t} ${n}</button>`);
@@ -580,7 +581,7 @@ function foresee(e) {   // 照以前的經驗，估這一場會來幾個人。�
   return n('people') < 20 ? 0 : Math.round(e.stats.ok * rate('ok') + e.stats.unsure * rate('unsure'));
 }
 function asking() {   // 這一場要聯絡的人。一張報名表問一次就好，一起報名的人放在同一張卡片
-  const e = now(), auto = helperOn() && tellOf(e, 'ask').auto, has = (g, k) => g.some(r => r.status === k), hit = g => g.some(r => match(r, [r.name, r.phone, tel(r.phone), r.no, oldNo(r)]));
+  const e = now(), auto = helperOn() && tellOf(e, 'ask').auto, has = (g, k) => g.some(r => r.status === k), hit = g => g.some(r => match(r, [r.name, telOf(r), tel(telOf(r)), r.no, oldNo(r)]));
   const list = [...D.party.values()].reverse().map(g => g.filter(r => r.came == null)).filter(g => g.length && hit(g)), wait = list.filter(g => has(g, 'called')), fresh = list.filter(g => has(g, 'new') && !has(g, 'called'));
   const mail = fresh.filter(g => auto && g.some(r => r.email || r.line));   // 會自動寄的，不用一位一位傳
   return { mail, wait, ask: fresh.filter(g => !mail.includes(g)), done: list.filter(g => !has(g, 'called') && !has(g, 'new')) };
@@ -742,8 +743,8 @@ function line(way, data) {
 
 /* ---- 報到用的零件 ---- */
 function found() {   // 打數字就當電話末幾碼，其他找姓名和編號。票務手上的電話只有末三碼，來的人報整支號碼也找得到
-  const q = S.q.trim(), rows = [...D.signups].sort((a, b) => a.no.localeCompare(b.no, 'zh-Hant', { numeric: true })), end = /^\d{3,}$/.test(q) ? rows.filter(r => r.phone.endsWith(q) || (r.phone.length === 3 && q.endsWith(r.phone))) : [];
-  return end.length ? end : rows.filter(r => match(r, [r.name, r.phone, tel(r.phone), r.no, oldNo(r)]));
+  const q = S.q.trim(), rows = [...D.signups].sort((a, b) => a.no.localeCompare(b.no, 'zh-Hant', { numeric: true })), end = /^\d{3,}$/.test(q) ? rows.filter(r => telOf(r).endsWith(q) || (telOf(r).length === 3 && q.endsWith(telOf(r)))) : [];
+  return end.length ? end : rows.filter(r => match(r, [r.name, telOf(r), tel(telOf(r)), r.no, oldNo(r)]));
 }
 function doorList() {
   const rows = found(), wait = rows.filter(r => r.came == null && (S.q || r.status !== 'off')), inside = rows.filter(r => r.came != null).sort((a, b) => b.came_at.localeCompare(a.came_at));
@@ -755,7 +756,7 @@ const late = r => party(r).filter(x => x !== r && x.came == null && x.status !==
 function doorCard(r) {
   const n = r.people, rest = late(r), pick = h`<select class="mark n" aria-label="${r.name}實際來幾人" data-ch="came" data-v="${r.id}"><option value="">人數不同</option>${Array.from({ length: Math.max(6, n + 2) }, (_, i) => h`<option value="${i + 1}">${i + 1} 人</option>`)}</select>`;
   return r.came != null ? h`<li class="box came"><div class="line wide"><b>${r.name}</b><span>${at(r.came_at).split(' ')[1]} 報到，${r.came} 人</span></div>${rest.length > 0 && h`<p>一起報名的${names(rest)}還沒到</p>`}<div class="line">${pick}<button class="btn" data-do="out" data-v="${r.id}">取消報到</button></div></li>`
-    : h`<li class="box"><div class="line wide"><b>${r.name}</b><span>${r.phone ? h`末三碼 <b class="n">${r.phone.slice(-3)}</b>` : '沒留電話'}</span></div><p class="dim">${[rest.length ? `和${names(rest)}一起報名` : n + ' 人', STATUS[r.status], r.memo].filter(Boolean).join('，')}</p>
+    : h`<li class="box"><div class="line wide"><b>${r.name}</b><span>${telOf(r) ? h`末三碼 <b class="n">${telOf(r).slice(-3)}</b>` : '沒留電話'}</span></div><p class="dim">${[rest.length ? `和${names(rest)}一起報名` : n + ' 人', STATUS[r.status], r.memo].filter(Boolean).join('，')}</p>
       <div class="line">${rest.length ? h`<button class="btn go big" data-do="together" data-v="${r.id}">${rest.length + 1} 位一起報到</button><button class="btn" data-do="here" data-v="${r.id}">只有這一位</button>` : h`<button class="btn go big" data-do="here" data-v="${r.id}">報到 ${n} 人</button>${pick}`}</div></li>`;
 }
 /* ---- 成果用的零件 ---- */
@@ -942,7 +943,7 @@ const ACT = {   // 按鈕：data-do="名字" data-v="資料"
     const e = now(), rows = D.signups.filter(r => r.status !== 'off').sort((a, b) => a.no.localeCompare(b.no, 'zh-Hant', { numeric: true }));
     $('#print').innerHTML = safe(h`<h1>${e.name}簽到表</h1><p>${info(e)}，共 ${rows.length} 筆、${people(rows)} 人</p>
       <table><thead><tr><th>編號</th><th>姓名</th><th>電話末三碼</th><th>人數</th><th>備註</th><th style="width:30%">簽名</th></tr></thead>
-      <tbody>${rows.map(r => h`<tr><td>${r.no}</td><td>${r.name}</td><td>${r.phone.slice(-3)}</td><td>${r.people}</td><td>${r.memo}</td><td></td></tr>`)}</tbody></table>`);
+      <tbody>${rows.map(r => h`<tr><td>${r.no}</td><td>${r.name}</td><td>${telOf(r).slice(-3)}</td><td>${r.people}</td><td>${r.memo}</td><td></td></tr>`)}</tbody></table>`);
     print();
   },
 
