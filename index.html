@@ -318,7 +318,7 @@ const visitCols = [
   { t: '停留多久', v: r => r.seconds, s: r => stay(r.seconds), x: r => stay(r.seconds) },
   dot(0), dot(1), dot(2), dot(3)
 ];
-const telOf = r => (r.phone !== '***' && r.phone) || ((r.lead && (D.host || D).signups.find(x => x.id === r.lead)) || {}).phone || '';   // 一起報名、留同一支電話的，第二位也顯示那一支
+const telOf = r => (r.phone !== '***' && r.phone) || ((r.lead && ((S.page === 'host' ? D.host : D).signups || []).find(x => x.id === r.lead)) || {}).phone || '';   // 一起報名、留同一支電話的，第二位也顯示那一支
 function signupCols(questions, rows, mine) {   // mine：是你自己的後台，可以改。k 是資料庫的欄位，有寫 k 的格子點一下就能改
   const asked = questions.filter(q => !['people', 'memo', 'email'].includes(q.kind)).map(q => q.q), has = k => rows.some(r => r[k] != null && r[k] !== '');
   const all = [...new Set([...asked, ...rows.flatMap(r => Object.keys(r.answers))])], team = groups(rows);   // 後來拿掉的題目，舊答案也看得到
