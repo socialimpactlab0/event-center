@@ -19,7 +19,7 @@
   // ↑↑↑ 以下不用改 ↑↑↑
 
   const tag = document.currentScript;
-  const EC = window.EventCenter = { url: DB_URL, key: DB_KEY, site: new URL('.', tag.src).href, send, call, mount, ticket, door, head, form, mates, read, style, tool, qr };
+  const EC = window.EventCenter = { url: DB_URL, key: DB_KEY, site: new URL('.', tag.src).href, send, call, mount, ticket, door, survey, head, form, mates, read, style, tool, qr };
   const query = new URLSearchParams(location.search);
   const preview = query.has('preview');
 
@@ -36,6 +36,7 @@
   const hours = e => e.time + (e.end ? '–' + e.end : '');
   const when = e => `${date(e)[0]}（${date(e)[1]}）${hours(e)}`;
   const tw = t => new Date(+new Date(t) + 288e5).toISOString();      // 台灣時間
+  const week = t => { const [m, n] = date({ day: tw(t).slice(0, 10) }); return `${m}（${n}）`; };   // → 1/9（六）
   const clock = t => tw(t).slice(11, 16);                             // → 13:42
   const dash = p => /^09\d{8}$/.test(p) ? `${p.slice(0, 4)}-${p.slice(4, 7)}-${p.slice(7)}` : p;
   const digits = t => String(t || '').normalize('NFKC').replace(/\D/g, '');
@@ -179,10 +180,10 @@
         ${opt.title ? head(now) : ''}
         ${list.length > 1 ? `<fieldset><legend>選一個場次</legend>${list.map(e =>
           `<label class="ec-pick ec-wide"><input type="radio" name="ec-event" value="${esc(e.code)}"${e === now ? ' checked' : ''}${e.state === 'open' ? '' : ' disabled'}><span>${when(e)} ${esc(e.place)}<b>${word[e.state]}</b></span></label>`).join('')}</fieldset>` : ''}
-        ${now.state === 'open' ? `<form novalidate>${form(now)}
+        ${now.state === 'open' ? `<form novalidate>${now.confirm ? `<p class="ec-tip">${now.waiting ? '名額已經滿了，現在填是<b>排候補</b>，有位子會馬上通知您。' : '填完之後，還要請您<b>再確認一次</b>，報名才算完成。'}臨時不能來沒關係，請提早告訴我們，位子可以讓給別人。</p>` : ''}${form(now)}
           <input name="website" class="ec-trap" tabindex="-1" autocomplete="off" aria-hidden="true">
           <label class="ec-agree"><input type="checkbox" name="agree"><span>同意主辦單位用這些資料聯絡我</span></label>
-          <button class="ec-go">送出報名</button><p class="ec-say" role="status"></p></form>`
+          <button class="ec-go">${now.confirm && now.waiting ? '排候補' : '送出報名'}</button><p class="ec-say" role="status"></p></form>`
         : `<p class="ec-stop">${word[now.state]}</p><p class="ec-note">謝謝你的關心，這一場${now.state === 'full' ? '已經滿了' : '已經停止報名'}。</p>`}
         ${help}`;
       const f = box.querySelector('form');
@@ -205,17 +206,17 @@
         if (!r) say('網路不太穩，沒有收到回覆。請再按一次「送出報名」，不會變成兩筆。');
         else if (r.state) { now.state = r.state; draw(); }
         else if (!r.ok) say(r.message);
-        else done(r, digits(data.phone));
+        else done(r, digits(data.phone), data);
       };
     }
 
-    function done(r, phone) {
+    function done(r, phone, data_) {
       if (window.fbq && !preview) fbq('track', 'CompleteRegistration', { content_name: now.code }, { eventID: rid });
       const url = new URL(location.href), e = url.searchParams.get('e');
       url.search = ''; url.hash = '';
       if (e) url.searchParams.set('e', e);
       ['utm_source=line', 'utm_medium=share', visit.version && 'utm_content=' + visit.version].filter(Boolean).forEach(x => url.searchParams.set(...x.split('=')));
-      show(box, r, { phone, help, url: url.href, again() { rid = uuid(); draw(); box.scrollIntoView(); } });
+      show(box, r, { phone, mail: !!data_.email, help, url: url.href, again() { rid = uuid(); draw(); box.scrollIntoView(); } });
       box.scrollIntoView({ block: 'start' });
     }
     draw();
@@ -237,28 +238,34 @@
     const names = all.map(x => x.name).join('、'), here = x => [x.me, ...(x.mates || [])].filter(p => p.came).length, count = all.reduce((n, x) => n + x.people, 0);
     const some = !many && me.max > 1;   // some：報了好幾個人，但是只留一個人的姓名
     const wait = all.filter(x => !x.came && !['ok', 'off'].includes(x.status)), asking = me.ask && !me.over && (wait.length > 0 || (some && more.split && !me.came)), gone = all.every(x => x.status === 'off' && !x.came);
+    const first = e.confirm && !me.sure && !me.came && !me.over && !gone, queue = first && me.status === 'wait', by = me.due ? `請在 ${week(me.due)}晚上 8 點前` : '請盡快';   // first：還沒確認過，還不算報名完成。queue：在排候補
     const line = text => 'https://line.me/R/share?text=' + encodeURIComponent(text), mine = x => line(`${!many ? '我' : x === me ? names : x.name}的入場券\n${e.name}\n${when(e)}\n${e.place}\n${link(x)}`);
     const a = (t, href, look) => `<a class="${look || 'ec-more'}" target="_blank" rel="noopener" href="${esc(href)}">${t}</a>`;
+    const lineOf = x => `https://line.me/R/oaMessage/${encodeURIComponent(e.line)}/?${encodeURIComponent('我要收提醒 ' + x.key)}`;
     const b = (t, reply, look, x, num) => `<button type="button" class="${look || 'ec-more'}" data-reply="${reply}"${x ? ` data-who="${esc(x.key)}"` : ''}${num ? ` data-num="${num}"` : ''}>${t}</button>`;
     const one = x => {   // 一個人一張：到了、不能來、還沒回答，或是入場 QR Code
       const name = many ? `<b>${esc(x.name)}</b>` : '';
       if (x.came) return `<div class="ec-in">${name}<b>可以入場</b>${x.came} 人，${clock(x.came_at)} 報到</div>`;
       if (me.over) return '';
       if (x.status === 'off') return `<div class="ec-who">${name}不能來了${b('又可以來了', 'ok', 'ec-link', x)}</div>`;
+      if (x.status === 'wait') return `<div class="ec-who">${name}候補中</div>`;
       if (x.status !== 'ok') return asking ? `<div class="ec-who">${name}${b('會到', 'ok', '', x)}${b('不能來', 'off', '', x)}</div>` : '';
       return `<div class="ec-pass${many ? '' : ' ec-solo'}">${name}<img class="ec-qr" data-key="${esc(x.key)}" alt="${esc(x.name)}的入場 QR Code" hidden><p class="ec-mid">入場時給工作人員掃一下${x.tail ? `，或報電話末三碼 <b>${esc(x.tail)}</b>` : ''}</p>${x !== me ? a(`傳給${esc(x.name)}`, mine(x)) : some ? '<button type="button" class="ec-link" data-split>人數不對，改一下</button>' : ''}</div>`;
     };
     const part = me.over && !here(r) ? '<p class="ec-big">活動已經結束，謝謝您。</p>'
       : gone ? `<p class="ec-big">收到，謝謝您告訴我們。</p><p>希望下次有機會見到您。</p>${b(many ? '我們還是會到' : '我還是會到', 'ok')}`
+      : queue ? me.miss ? `<h2>還想來嗎？</h2><p>沒有收到您的回覆，位子先讓給候補的人了。還有位子的話，按一下就排進去。</p>${b('我想來', 'ok', 'ec-go')}${b('不用了', 'off')}`
+        : `<p>現在是<b>候補第 ${me.place} 位</b>，有位子會馬上通知您。</p>${e.line ? a('加 LINE，有位子馬上通知', lineOf(me), 'ec-go') : ''}${fresh ? '' : b('不用排了', 'off')}`
+      : first && fresh ? `<p>${e.line ? `${by}按下面的按鈕，加 LINE 之後把那一句傳出去，就確認好了。` : more.mail ? `我們會寄一封信給您，${by}打開信裡的連結，按「${many ? `${all.length} 位都會到` : '我會到'}」。` : '我們會打電話或傳簡訊跟您確認，請留意。'}</p>${e.line ? a('加 LINE，完成確認', lineOf(me), 'ec-go') + `<p class="ec-note">不用 LINE 也可以，${more.mail ? '打開我們寄給您的信，按一下就好。' : '我們會打電話或傳簡訊跟您確認。'}</p>` : ''}`
       : asking && some ? `<h2>你們會來嗎？</h2>${Array.from({ length: Math.min(4, me.max) }, (_, i) => b(i ? `只有 ${me.max - i} 個人會到` : `${me.max} 個人都會到`, 'ok', i ? '' : 'ec-go', null, me.max - i)).join('')}${b('不能來了', 'off')}`
-      : asking && !(many && (more.split || wait.length < all.length)) ? `<h2>${many ? all.length + ' 位都' : '您'}會來嗎？</h2>${b(many ? `${all.length} 位都會到` : '我會到', 'ok', 'ec-go')}${b(many ? '都不能來了' : '不能來了', 'off')}${many ? '<button type="button" class="ec-more" data-split>不是每一位都能來</button>' : ''}`
-      : wait.length === all.length && !asking && !me.over ? `<p>活動前 ${e.ask_days} 天，我們會再問一次會不會來。按了「${many ? `${all.length} 位都會到` : '我會到'}」，入場 QR Code 就會出現在這裡${many ? '，一人一張' : ''}。</p>`
+      : asking && !(many && (more.split || wait.length < all.length)) ? `<h2>${many ? all.length + ' 位都' : '您'}會來嗎？</h2>${e.confirm && me.due ? `<p>${by}回覆，位子才會幫您留著。</p>` : ''}${b(many ? `${all.length} 位都會到` : '我會到', 'ok', 'ec-go')}${b(many ? '都不能來了' : '不能來了', 'off')}${many ? '<button type="button" class="ec-more" data-split>不是每一位都能來</button>' : ''}`
+      : wait.length === all.length && !asking && !me.over ? `${e.confirm ? '<p class="ec-big">確認好了，位子幫您留著。</p>' : ''}<p>活動前 ${e.ask_days} 天，我們會再問一次會不會來。按了「${many ? `${all.length} 位都會到` : '我會到'}」，入場 QR Code 就會出現在這裡${many ? '，一人一張' : ''}。</p>`
       : (asking ? '<h2>誰會來？</h2>' : '') + all.map(one).join('');
-    const tools = me.came || me.over || gone || asking ? ''
-      : (e.line ? a('加 LINE 收提醒', `https://line.me/R/oaMessage/${encodeURIComponent(e.line)}/?${encodeURIComponent('我要收提醒 ' + me.key)}`, 'ec-go') : a('把入場券存到 LINE', mine(me), 'ec-go'))
+    const tools = first ? fresh ? '<button type="button" class="ec-more" data-again>再幫一位報名</button>' : '' : me.came || me.over || gone || asking ? ''
+      : (e.line ? a('加 LINE 收提醒', lineOf(me), 'ec-go') : a('把入場券存到 LINE', mine(me), 'ec-go'))
         + `<div class="ec-two">${a('加入行事曆', calendar(e))}${fresh ? a('傳給朋友', line(`${e.name}\n${when(e)}\n${e.place}\n${more.url}`)) : b(many ? '都不能來了' : '不能來了', 'off')}</div>`
         + (fresh ? '<button type="button" class="ec-more" data-again>再幫一位報名</button>' : '');
-    box.innerHTML = `${head(e)}${fresh ? '<h2>報名完成</h2>' : ''}
+    box.innerHTML = `${head(e)}${fresh ? `<h2>${queue ? '先幫您排候補' : first ? '收到了，還差一步' : '報名完成'}</h2>` : ''}
       <p class="ec-big">${esc(names)}，${count} 人<br><small>報名編號 ${esc(me.no)}${r.with ? `，${esc(r.with)}幫您報名的` : ''}</small></p>
       ${fresh && e.thanks ? `<p>${esc(e.thanks)}</p>` : ''}${part}
       ${more.phone ? `<p class="ec-phone">我們會用 <b>${esc(dash(more.phone))}</b> 聯絡您。<button type="button" class="ec-link" data-fix>打錯了，改一下</button></p>` : ''}
@@ -322,6 +329,40 @@
   }
 
 
+  /* ---------- 活動回饋：?f=活動代碼，活動結束時請大家掃 ---------- */
+  async function survey(box, code) {
+    style(); box.className = 'ec'; box.innerHTML = '<p class="ec-note">正在打開問卷…</p>';
+    const r = await tryCall('feedback', { ev: code });
+    if (!r || !r.ok) { box.innerHTML = `<p class="ec-note">${esc(r ? r.message : '暫時連不上，請過幾分鐘再打開一次。')}</p>`; return; }
+    const e = r.event, roles = [...new Set(r.back.map(q => q.who || ''))];
+    document.title = e.name + '回饋';
+    const pick = () => {
+      box.innerHTML = `${head(e)}<h2>誰來填？</h2>${roles.map(w => `<button type="button" class="ec-more" data-w="${esc(w)}">我是${esc(w)}</button>`).join('')}`;
+      box.querySelectorAll('[data-w]').forEach(b => { b.onclick = () => ask(b.dataset.w); });
+    };
+    const ask = who => {
+      const list = r.back.filter(q => (q.who || '') === who), key = uuid();   // key：這份問卷的編號，重送也只算一份
+      box.innerHTML = `${head(e)}${!r.open && !preview ? '<p class="ec-tip">活動當天才會開始收，現在只是先看看。</p>' : ''}<form novalidate>${list.map((q, i) => q.options ? `<fieldset><legend>${esc(q.q)}</legend>${q.options.map(o => `<label class="ec-pick ec-wide"><input type="radio" name="q${i}" value="${esc(o)}"><span>${esc(o)}</span></label>`).join('')}</fieldset>`
+        : `<label class="ec-f"><span>${esc(q.q)} <small>可以不填</small></span><textarea name="q${i}" maxlength="300" rows="4"></textarea></label>`).join('')}<input name="website" class="ec-trap" tabindex="-1" autocomplete="off" aria-hidden="true"><p class="ec-note">不用留姓名電話。</p><button class="ec-go">送出</button><p class="ec-say" role="status"></p></form>`;
+      if (roles.length > 1) box.scrollIntoView({ block: 'start' });
+      const f = box.querySelector('form'), say = t => { f.querySelector('.ec-say').textContent = t; };
+      f.onsubmit = async ev => {
+        ev.preventDefault();
+        const answers = {}; list.forEach((q, i) => { const v = f.elements['q' + i].value.trim(); if (v) answers[q.q] = v; });
+        const miss = list.findIndex((q, i) => q.options && !q.own && !f.elements['q' + i].value);   // own：可以不選的
+        if (miss >= 0) { say(`還沒選「${list[miss].q}」`); f.elements['q' + miss][0].focus(); return; }
+        const go = f.querySelector('.ec-go'); go.disabled = true; say('正在送出…');
+        const x = preview ? { ok: true } : await tryCall('feedback', { ev: code, p: { key, who, answers, website: f.elements.website.value } });
+        go.disabled = false;
+        if (!x) return say('網路不太穩，請再按一次，不會變成兩份。');
+        if (!x.ok) return say(x.message);
+        box.innerHTML = `${head(e)}<h2>收到了，謝謝您</h2><p>您的想法，會讓下一場更好。</p>${roles.filter(w => w !== who).map(w => `<button type="button" class="ec-more" data-w="${esc(w)}">換${esc(w)}填</button>`).join('')}`;
+        box.querySelectorAll('[data-w]').forEach(b => { b.onclick = () => ask(b.dataset.w); });
+      };
+    };
+    if (roles.length > 1) pick(); else ask(roles[0]);
+  }
+
   /* ---------- 小工具：QR Code、行事曆、樣式 ---------- */
   const tools = {};
   function tool(url, integrity) {   // 要用到時才去拿別人寫好的小工具，integrity 是指紋，檔案被動過手腳就不會執行
@@ -380,6 +421,7 @@
 .ec-in{margin:4px 0 16px;padding:26px 16px;border-radius:14px;background:#0b7a4b;color:#fff;text-align:center;font-size:20px}.ec-in b{display:block;font-size:32px;line-height:1.3}
 .ec-qr{display:block;width:min(270px,100%);margin:0 auto 10px;image-rendering:pixelated}.ec .ec-mid{text-align:center}
 .ec .ec-link{padding:0;border:0;background:none;font-weight:700;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.ec .ec-tip{padding:14px 16px;border-radius:12px;background:var(--ec-soft,#e4f5c4);color:#10201c}.ec textarea{width:100%;padding:12px 16px;border:1.5px solid #7b8a84;border-radius:12px;background:#fff;color:inherit;font:inherit;font-weight:400}
 .ec-stop{font-size:30px;font-weight:700}.ec-trap{position:absolute!important;left:-9999px;width:1px;height:1px}
 .ec input:focus-visible,.ec select:focus-visible,.ec button:focus-visible,.ec a:focus-visible,.ec-pick input:focus-visible+span{outline:3px solid #10201c;outline-offset:2px}`;
     document.head.appendChild(s);
