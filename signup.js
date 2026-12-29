@@ -256,6 +256,8 @@
       : gone ? `<p class="ec-big">收到，謝謝您告訴我們。</p><p>希望下次有機會見到您。</p>${b(many ? '我們還是會到' : '我還是會到', 'ok')}`
       : queue ? me.miss ? `<h2>還想來嗎？</h2><p>沒有收到您的回覆，位子先讓給候補的人了。還有位子的話，按一下就排進去。</p>${b('我想來', 'ok', 'ec-go')}${b('不用了', 'off')}`
         : `<p>現在是<b>候補第 ${me.place} 位</b>，有位子會馬上通知您。</p>${e.line ? a('加 LINE，有位子馬上通知', lineOf(me), 'ec-go') : ''}${fresh ? '' : b('不用排了', 'off')}`
+      : first && fresh && e.line && e.must && !me.noline ? `<p>先幫您記下來了。${by}按下面的按鈕，加 LINE 之後把那一句傳出去，<b>報名才算完成</b>。</p>${a('加 LINE，完成報名', lineOf(me), 'ec-go')}${b('我沒有 LINE', 'noline')}`
+      : first && fresh && me.noline ? `<p>沒關係，${more.mail ? `我們會寄一封信給您，${by}打開信裡的連結確認就好。` : '我們會打電話或傳簡訊跟您確認，請留意。'}</p>`
       : first && fresh ? `<p>${e.line ? `${by}按下面的按鈕，加 LINE 之後把那一句傳出去，就確認好了。` : more.mail ? `我們會寄一封信給您，${by}打開信裡的連結，按「${many ? `${all.length} 位都會到` : '我會到'}」。` : '我們會打電話或傳簡訊跟您確認，請留意。'}</p>${e.line ? a('加 LINE，完成確認', lineOf(me), 'ec-go') + `<p class="ec-note">不用 LINE 也可以，${more.mail ? '打開我們寄給您的信，按一下就好。' : '我們會打電話或傳簡訊跟您確認。'}</p>` : ''}`
       : asking && some ? `<h2>你們會來嗎？</h2>${Array.from({ length: Math.min(4, me.max) }, (_, i) => b(i ? `只有 ${me.max - i} 個人會到` : `${me.max} 個人都會到`, 'ok', i ? '' : 'ec-go', null, me.max - i)).join('')}${b('不能來了', 'off')}`
       : asking && !(many && (more.split || wait.length < all.length)) ? `<h2>${many ? all.length + ' 位都' : '您'}會來嗎？</h2>${e.confirm && me.due ? `<p>${by}回覆，位子才會幫您留著。</p>` : ''}${b(many ? `${all.length} 位都會到` : '我會到', 'ok', 'ec-go')}${b(many ? '都不能來了' : '不能來了', 'off')}${many ? '<button type="button" class="ec-more" data-split>不是每一位都能來</button>' : ''}`
