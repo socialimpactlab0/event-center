@@ -1010,7 +1010,7 @@ function rawLog() {
     <div class="line"><div class="chips one">${chips([['all', '全部', seen.length], [1, '只看網頁', n(1)], [2, '按了沒填', n(2)], [3, '填到一半', n(3)], [4, '完成報名', n(4)]], 'only', S.only)}</div>
       <select class="in" aria-label="來源" data-ch="src">${opts([['', '所有來源'], ...sources], S.src)}</select><button class="btn" data-do="excel">下載 Excel</button></div><div id="sheet">${sheet()}</div>`;
 }
-const linkOf = l => `${here}?${l.kind === 'door' ? 'c' : 's'}=${l.key}`;
+const linkOf = l => `${here}?${l.kind === 'door' ? 'c' : 's'}=${l.key}${l.kind === 'door' ? '' : '&openExternalBrowser=1'}`;   // openExternalBrowser：在 LINE 裡點開，會用手機自己的瀏覽器打開，傳簡訊和相機才能用
 function shareRow(l) {
   const e = now(), until = [[plus(e.day, 7), '活動後 7 天'], [e.day, '活動當天'], ['', '我自己關']];
   if (!until.some(x => x[0] === (l.until || ''))) until.push([l.until, md(l.until)]);

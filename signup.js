@@ -237,7 +237,7 @@
     const e = r.event, me = r.me, all = [me, ...(r.mates || [])], many = all.length > 1, link = x => EC.site + '?t=' + x.key, today = tw(Date.now()).slice(0, 10), fresh = 'phone' in more;
     const names = all.map(x => x.name).join('、'), here = x => [x.me, ...(x.mates || [])].filter(p => p.came).length, count = all.reduce((n, x) => n + x.people, 0);
     const some = !many && me.max > 1;   // some：報了好幾個人，但是只留一個人的姓名
-    const wait = all.filter(x => !x.came && !['ok', 'off'].includes(x.status)), asking = me.ask && !me.over && (wait.length > 0 || (some && more.split && !me.came)), gone = all.every(x => x.status === 'off' && !x.came);
+    const wait = all.filter(x => !x.came && !['ok', 'off'].includes(x.status)), asking = me.ask && !fresh && !me.over && (wait.length > 0 || (some && more.split && !me.came)), gone = all.every(x => x.status === 'off' && !x.came);
     const first = e.confirm && !me.sure && !me.came && !me.over && !gone, queue = first && me.status === 'wait', by = me.due ? `請在 ${week(me.due)}晚上 8 點前` : '請盡快';   // first：還沒確認過，還不算報名完成。queue：在排候補
     const line = text => 'https://line.me/R/share?text=' + encodeURIComponent(text), mine = x => line(`${!many ? '我' : x === me ? names : x.name}的入場券\n${e.name}\n${when(e)}\n${e.place}\n${link(x)}`);
     const a = (t, href, look) => `<a class="${look || 'ec-more'}" target="_blank" rel="noopener" href="${esc(href)}">${t}</a>`;
@@ -261,7 +261,7 @@
       : first && fresh ? `<p>${e.line ? `${by}按下面的按鈕，加 LINE 之後把那一句傳出去，就確認好了。` : more.mail ? `我們會寄一封信給您，${by}打開信裡的連結，按「${many ? `${all.length} 位都會到` : '我會到'}」。` : '我們會打電話或傳簡訊跟您確認，請留意。'}</p>${e.line ? a('加 LINE，完成確認', lineOf(me), 'ec-go') + `<p class="ec-note">不用 LINE 也可以，${more.mail ? '打開我們寄給您的信，按一下就好。' : '我們會打電話或傳簡訊跟您確認。'}</p>` : ''}`
       : asking && some ? `<h2>你們會來嗎？</h2>${Array.from({ length: Math.min(4, me.max) }, (_, i) => b(i ? `只有 ${me.max - i} 個人會到` : `${me.max} 個人都會到`, 'ok', i ? '' : 'ec-go', null, me.max - i)).join('')}${b('不能來了', 'off')}`
       : asking && !(many && (more.split || wait.length < all.length)) ? `<h2>${many ? all.length + ' 位都' : '您'}會來嗎？</h2>${e.confirm && me.due ? `<p>${by}回覆，位子才會幫您留著。</p>` : ''}${b(many ? `${all.length} 位都會到` : '我會到', 'ok', 'ec-go')}${b(many ? '都不能來了' : '不能來了', 'off')}${many ? '<button type="button" class="ec-more" data-split>不是每一位都能來</button>' : ''}`
-      : wait.length === all.length && !asking && !me.over ? `${e.confirm ? '<p class="ec-big">確認好了，位子幫您留著。</p>' : ''}<p>活動前 ${e.ask_days} 天，我們會再問一次會不會來。按了「${many ? `${all.length} 位都會到` : '我會到'}」，入場 QR Code 就會出現在這裡${many ? '，一人一張' : ''}。</p>`
+      : wait.length === all.length && !asking && !me.over ? `${e.confirm ? '<p class="ec-big">確認好了，位子幫您留著。</p>' : ''}<p>${me.ask ? '' : `活動前 ${e.ask_days} 天，`}我們會再問一次會不會來。按了「${many ? `${all.length} 位都會到` : '我會到'}」，入場 QR Code 就會出現在這裡${many ? '，一人一張' : ''}。</p>`
       : (asking ? '<h2>誰會來？</h2>' : '') + all.map(one).join('');
     const tools = first ? fresh ? '<button type="button" class="ec-more" data-again>再幫一位報名</button>' : '' : me.came || me.over || gone || asking ? ''
       : (e.line ? a('加 LINE 收提醒', lineOf(me), 'ec-go') : a('把入場券存到 LINE', mine(me), 'ec-go'))
