@@ -24,7 +24,7 @@
 :root{--pine:#00463c;--leaf:#00594b;--lime:#e4f5c4;--coral:#c43d22;--blush:#ffe8e1;--ink:#10201c;--dim:#4b5b55;--line:#d9e0dc;--edge:#7b8a84;--soft:#f3f6f1}
 *{box-sizing:border-box}
 body{margin:0;background:var(--soft);color:var(--ink);font:16px/1.6 'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif}
-a{color:var(--leaf)}p{margin:0}h1,h2{margin:0;line-height:1.3}h1{font-size:clamp(26px,3vw,34px)}h2{font-size:20px}
+[hidden]{display:none!important}a{color:var(--leaf)}p{margin:0}h1,h2{margin:0;line-height:1.3}h1{font-size:clamp(26px,3vw,34px)}h2{font-size:20px}
 button,input,select{font:inherit;color:inherit}button,select,summary{cursor:pointer}
 :focus-visible{outline:3px solid #1b8f78;outline-offset:2px}
 small{font-size:14px;font-weight:400}.dim{color:var(--dim)}.n{font-family:'Inter Tight','Noto Sans TC',sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
@@ -33,7 +33,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke
 
 /* 版面：電腦左邊是活動清單，手機和窄視窗改成上面一條 */
 .app{display:grid;grid-template-columns:272px minmax(0,1fr);min-height:100vh}
-.side{position:sticky;top:0;height:100vh;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#3f8374 #0000;padding:18px 12px;background:var(--pine);color:#fff;display:flex;flex-direction:column;gap:4px}
+.side>*{flex:none}.side{position:sticky;top:0;height:100vh;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#3f8374 #0000;padding:18px 12px;background:var(--pine);color:#fff;display:flex;flex-direction:column;gap:4px}
 .side>b{display:flex;align-items:center;gap:10px;padding:4px 10px 16px;font-size:18px}.side p{padding:14px 10px 4px;font-size:14px;color:#b9d2c8}
 .side a,.side button,.side summary{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;padding:6px 10px;border:0;border-radius:10px;background:none;color:#fff;text-align:left;text-decoration:none;line-height:1.35}
 .side a:hover,.side button:hover,.side summary:hover{background:#0b5a4d}.side a[aria-current]{background:var(--lime);color:var(--pine);font-weight:700}
@@ -64,6 +64,9 @@ input[type=checkbox]{width:22px;height:22px;margin:0;flex:none;accent-color:var(
 .card .count{grid-column:1/3;align-self:end}.card .count b{font-size:42px;line-height:1.1}.spark{display:flex;align-items:flex-end;gap:3px;height:44px;align-self:end}.spark i{width:7px;border-radius:2px;background:#a9c6bc}.spark i:last-child{background:var(--leaf)}
 .card .foot{grid-column:1/-1}.hot{display:flex;align-items:center;justify-content:space-between;min-height:46px;padding:0 14px;border-radius:10px;background:var(--blush);color:#8f2a13;font-weight:700;text-decoration:none}.hot.done{background:var(--soft);color:var(--ink);font-weight:400}.hot.done span{color:var(--leaf);font-weight:700}.hot.now{background:var(--lime);color:var(--pine)}
 .more{display:grid;place-items:center;min-height:150px;border:2px dashed #aebbb4;border-radius:16px;color:var(--leaf);font-size:18px;font-weight:700;text-decoration:none}.more:hover{border-color:var(--leaf);background:#fff}
+button.more{width:100%;background:none}.more.try{border-color:#d9b54a;background:#fffaea;color:#5c4700;text-align:center}.more small{display:block;margin-top:4px;color:var(--dim)}
+.trybar{border-color:#e3c15a;background:#fffaea}.trybar h2{font-size:22px}.self{padding-top:12px;border-top:1px solid #e3c15a}.self ul{margin:4px 0 0;padding-left:22px}.self li{margin:6px 0}.walk{display:flex;gap:6px;margin:0;padding:0;list-style:none}.walk li{flex:1;padding:8px 4px;border-radius:8px;background:#efe6c4;color:#5c4700;text-align:center;font-weight:700;font-size:15px}.walk .did{background:var(--leaf);color:#fff}.walk [aria-current]{outline:3px solid #d9b54a;outline-offset:1px}
+.trying .side,.trying .top,.trying .head,.trying .event>:not(.trybar){pointer-events:none}
 
 /* 一場活動：上面是重點數字和四個分頁 */
 .head{padding:24px clamp(16px,2.6vw,36px) 0;background:var(--pine);color:#fff;display:flex;flex-direction:column;gap:16px}.head p,.head .dim{color:#cfe3da}
@@ -280,9 +283,9 @@ const renew = () => renewing ||= (async () => {      // 登入一小時會過期
 })().finally(() => { renewing = null; });
 
 // 跟資料庫要東西，例如 db('GET', 'signups?event=eq.0313-27')、db('PATCH', 'signups?id=eq.5', { memo: '吃素' })
-async function db(method, path, body) {
+async function db(method, path, body, prefer) {
   if (me && me.lead) return leadDb(method, path, body);
-  const go = () => EC.send(method, '/rest/v1/' + path, body, me && me.access_token);
+  const go = () => EC.send(method, '/rest/v1/' + path, body, me && me.access_token, prefer);
   let r = await go();
   for (let n = 0; r.status === 401 && n < 2 && await renew(); n++) r = await go();
   if (r.status === 401) { leave(); draw(); throw new Error('登入過期了，請再登入一次'); }
@@ -341,13 +344,13 @@ const save = async (id, patch) => {   // 改一筆報名。志工和票務沒有
   const r = await EC.call('team', { link: S.key, pass: S.pass, who: id, patch });
   if (!r.ok) throw new Error(r.message);
 };
-async function refresh() {   // 自己更新：報到、志工、票務的畫面 15 秒一次，其他一分鐘一次。正在打字、開著小視窗的時候不打擾
-  const el = document.activeElement, team = S.page === 'team', guest = team || (S.page === 'host' && D.host.ok), wait = team || S.page === 'door' ? 13e3 : 55e3;
-  const busy = document.hidden || !(me || guest) || !(guest || S.page === 'home' || S.page in PAGE) || S.page === 'set' || $('dialog[open]') || (/INPUT|SELECT|TEXTAREA/.test(el.tagName) && !(el.dataset.in === 'q' && !S.typing));
+async function refresh() {   // 自己更新：報到、志工、票務的畫面 15 秒一次，演練 5 秒一次，其他一分鐘一次。正在打字、開著小視窗的時候不打擾
+  const el = document.activeElement, team = S.page === 'team', guest = team || (S.page === 'host' && D.host.ok), wait = me && now() && isTry(now()) ? 4e3 : team || S.page === 'door' ? 13e3 : 55e3;
+  const busy = document.hidden || trial.on || !(me || guest) || !(guest || S.page === 'home' || S.page in PAGE) || S.page === 'set' || $('dialog[open]') || (/INPUT|SELECT|TEXTAREA/.test(el.tagName) && !(el.dataset.in === 'q' && !S.typing));
   if (busy || Date.now() - (D.at || Date.now()) < wait) return;
   const old = new Map(D.events.map(e => [e.code, e.stats.signups]));
   await load();
-  const more = sum(D.events, e => Math.max(0, e.stats.signups - (old.get(e.code) ?? e.stats.signups)));
+  const more = sum(real(D.events), e => Math.max(0, e.stats.signups - (old.get(e.code) ?? e.stats.signups)));
   draw();
   if (more && !guest) toast(`剛剛多了 ${more} 筆報名`);
 }
@@ -474,10 +477,10 @@ const stateBox = e => sheeted(e) ? h`<b class="dim nowrap">在原本的網頁報
 /* ---- 左邊的活動清單（電腦），手機改成上面一條 ---- */
 function side() {
   const item = e => h`<a href="#${e.code}"${cur(e.code === S.ev)}><i>${md(e.day)}</i><span>${e.name}<small>${e.stats.people} 人${e.place && '，' + e.place}</small></span>${soon(e) && e.stats.waiting > 0 && h`<em title="還沒回會不會來">${e.stats.waiting}</em>`}</a>`;
-  const old = D.events.filter(e => e.day < today()).reverse();
+  const old = real(D.events).filter(e => e.day < today()).reverse(), tries = D.events.filter(isTry);
   return h`<nav class="side" aria-label="活動"><b>${LOGO}活動報名中心</b><a href="#home"${cur(S.page === 'home')}>總覽</a>
-    <p>活動</p>${D.events.filter(e => e.day >= today()).map(item)}<a href="#new"${cur(S.page === 'new')}>＋ 新增活動</a>
-    ${old.length > 0 && h`<details${now() && now().day < today() && h` open`}><summary>辦完的 ${old.length} 場</summary>${old.map(item)}</details>`}
+    ${tries.length > 0 && h`<p>演練</p>${tries.map(item)}`}<p>活動</p>${real(D.events).filter(e => e.day >= today()).map(item)}<a href="#new"${cur(S.page === 'new')}>＋ 新增活動</a>
+    ${old.length > 0 && h`<details${now() && !isTry(now()) && now().day < today() && h` open`}><summary>辦完的 ${old.length} 場</summary>${old.map(item)}</details>`}
     <span style="flex:1"></span><a href="#system"${cur(S.page === 'system')}>系統設定</a><button data-do="logout">登出</button></nav>
   <div class="top">${S.page === 'home' ? h`<b>${LOGO}活動報名中心</b><a href="#new">＋ 新增活動</a>` : h`<a href="#home">${icon('prev')}全部活動</a>`}
     ${S.ev && h`<select aria-label="換一場活動" data-ch="event">${opts(byDate().map(e => [e.code, `${md(e.day)} ${e.name}`]), S.ev)}</select>`}</div>`;
@@ -486,14 +489,14 @@ function side() {
 /* ---- 總覽 ---- */
 function home() {
   if (!D.events.length) return h`<section class="pad"><h1>還沒有活動</h1><p>先建第一場，填完馬上就有報名網址。</p><p><a class="btn go big" href="#new">新增活動</a></p></section>`;
-  const live = byDate().filter(e => e.day >= today()), old = byDate().filter(e => e.day < today()), n = k => sum(live, e => e.stats[k]);
+  const live = real(byDate()).filter(e => e.day >= today()), old = real(byDate()).filter(e => e.day < today()), n = k => sum(live, e => e.stats[k]), tries = D.events.filter(isTry);
   const party = live.find(e => e.day === today()), next = live.find(e => soon(e) && e !== party && e.stats.waiting > 0);
-  const days = Array.from({ length: 7 }, (_, i) => ago(6 - i)).map(d => [d === today() ? '今天' : md(d), sum(D.events, e => dayOf(e, d).r)]), most = Math.max(1, ...days.map(x => x[1]));
+  const days = Array.from({ length: 7 }, (_, i) => ago(6 - i)).map(d => [d === today() ? '今天' : md(d), sum(real(D.events), e => dayOf(e, d).r)]), most = Math.max(1, ...days.map(x => x[1]));
   return h`<section class="hero"><div><div><h1>${spanBox(sum(live, e => inSpan(e)) ? `多了 ${sum(live, e => inSpan(e))} 筆報名` : spanDays === '0' ? '還沒有新的報名' : '沒有新的報名')}</h1><p>${live.length} 場活動，一共 ${n('people')} 人報名</p>
       <div class="line">${party && h`<a class="btn lime big" href="#${party.code}/door">今天有活動，開始報到</a>`}${next && h`<a class="btn ${!party && 'lime'} big" href="#${next.code}/tell">${md(next.day)} 還有 ${next.stats.unsure} 人沒回，去聯絡</a>`}${!party && !next && h`<a class="btn lime big" href="#new">新增活動</a>`}</div></div>
       <div class="bars" role="img" aria-label="最近 7 天每天的報名筆數：${days.map(x => x.join(' ')).join('，')}">${days.map(([d, c]) => h`<div><b class="n">${c}</b><i style="height:${Math.round(c / most * 96) + 4}px"></i>${d}</div>`)}</div></div></section>
-    <section class="pad">${!('line_v1' in D.set) && h`<section class="box"><h2>還差一步：資料庫要更新</h2><p>把新的「資料庫.sql」整份貼進 Supabase 的 SQL Editor，按 Run 就好。已經有的名單不會不見。</p></section>`}${old.some(e => (sheeted(e) && e.sheets.some(x => x.rows == null)) || (e.back_from && e.back_from.rows == null) || (sheeted(e) && !webOf(e).at)) && helperNew()}<input class="in tall" type="search" autocomplete="off" aria-label="找人" data-in="find" value="${S.find}" placeholder="找人：打姓名或電話，看他報過哪幾場"><div id="found">${foundList()}</div>
-      <div class="cards">${live.map(eventCard)}<a class="more" href="#new">＋ 新增活動</a></div>
+    <section class="pad">${!('door_v1' in D.set) && h`<section class="box"><h2>還差一步：資料庫要更新</h2><p>把新的「資料庫.sql」整份貼進 Supabase 的 SQL Editor，按 Run 就好。已經有的名單不會不見。</p></section>`}${old.some(e => (sheeted(e) && e.sheets.some(x => x.rows == null)) || (e.back_from && e.back_from.rows == null) || (sheeted(e) && !webOf(e).at)) && helperNew()}<input class="in tall" type="search" autocomplete="off" aria-label="找人" data-in="find" value="${S.find}" placeholder="找人：打姓名或電話，看他報過哪幾場"><div id="found">${foundList()}</div>
+      <div class="cards">${live.map(eventCard)}<a class="more" href="#new">＋ 新增活動</a>${tries.length ? tries.map(e => h`<a class="more try" href="#${e.code}">演練還開著，按這裡繼續</a>`) : h`<button class="more try" data-do="tryNew"><span>先演練一場<small>用假的名單，從報名跑到辦完給你看</small></span></button>`}</div>
       ${seriesList().length > 0 && h`<h2>同一系列加總</h2><div class="chips">${seriesList().map(([t, n]) => h`<a class="chip go" href="#series/${encodeURIComponent(t)}">${t}，${n} 場</a>`)}</div>`}
       ${old.length > 0 && h`<h2>辦完的活動</h2><section class="box"><table class="tbl past"><tbody>${old.slice(0, S.past ? 1e3 : 12).map(pastRow)}</tbody></table>
         ${old.length > 12 && !S.past && h`<p><button class="btn" data-do="past">看全部 ${old.length} 場</button></p>`}</section>`}
@@ -510,7 +513,7 @@ async function findPerson() {   // 停下來不打字才去找，而且只認最
   if (!q || n !== typed) return;
   const list = await db('GET', `signups?select=id,event,name,phone,status,came,answers&or=(name.ilike.*${encodeURIComponent(q)}*,answers->>${encodeURIComponent('孩子姓名')}.ilike.*${encodeURIComponent(q)}*${d.length > 2 ? `,phone.like.*${d}*` : ''})&order=created_at.desc&limit=60`);
   if (n !== typed) return;
-  D.found = list; D.finding = false; $('#found').innerHTML = safe(foundList());
+  D.found = list.filter(r => !r.event.startsWith('try-')); D.finding = false; $('#found').innerHTML = safe(foundList());
 }
 function foundList() {   // 不管哪一場，把這個人找出來
   if (!S.find.trim()) return '';
@@ -559,7 +562,7 @@ function eventPage() {
   return h`<section class="head"><div class="line wide"><div><h1>${e.name}</h1><p>${info(e)}，${left(e)}${me.lead ? '，單場負責人' : e.series && h`，<a href="#series/${encodeURIComponent(e.series)}" style="color:#fff">${e.series}系列</a>`}</p></div>${n >= 0 && stateBox(e)}</div>
       ${numbers(numsOf(e))}
       <nav class="tabs" aria-label="${e.name}">${Object.entries(PAGE).filter(([k]) => hasTab(e, k)).map(([k, t]) => h`<a href="#${e.code}/${k}"${cur(S.page === k)}>${icon(k)}${t}${k === 'tell' && soon(e) && s.waiting > 0 && h`<em>${s.waiting}</em>`}</a>`)}</nav></section>
-    <section class="pad event">${TAB[S.page]()}</section>`;
+    <section class="pad event">${isTry(e) && !me.lead && tryBar(e)}${TAB[S.page]()}</section>`;
 }
 const TAB = {
   /* 名單 */
@@ -599,7 +602,7 @@ const TAB = {
   /* 成果：報名和實際來的，還有流量 */
   sum() {
     const e = now(), s = e.stats, done = daysTo(e) < 0 || s.came + s.walk > 0, f = s.steps, web = f[0] > 0 || !sheeted(e), w = webOf(e), mixed = !!w.shared, steps = [0, 1, 2, 3, 4].filter(i => (i < 4 || (s.came + s.walk > 0 && !mixed)) && (!w.has || i === 4 || w.has.includes(i + 1))), why = ['', '只看了網頁', '按了沒填', '填到一半', '沒有來'], days = tenDays(e), most = Math.max(1, ...days.map(d => d.v));
-    const others = D.events.filter(x => x !== e && !webOf(x).shared), avg = pct(sum(others, x => x.stats.steps[3]), sum(others, x => x.stats.steps[0]));
+    const others = real(D.events).filter(x => x !== e && !webOf(x).shared), avg = pct(sum(others, x => x.stats.steps[3]), sum(others, x => x.stats.steps[0]));
     const part = (title, rows) => h`<section class="box"><h2>${title}</h2><table class="tbl"><thead><tr><th></th>${web && h`<th>看過網頁</th>`}<th>報名</th>${done && h`<th>來了</th>`}${web && !mixed && h`<th>每百人報名</th>`}</tr></thead>
       <tbody>${rows.map(r => h`<tr><th scope="row"><b>${r.name || '不知道'}</b></th>${web && h`<td>${r.v}</td>`}<td>${r.r}${!web && ' 筆'}</td>${done && h`<td>${r.c}${!web && ' 筆'}</td>`}${web && !mixed && h`<td><b class="n">${r.v >= r.r && r.v > 0 ? pct(r.r, r.v) : ''}</b></td>`}</tr>`)}${!rows.length && h`<tr><td colspan="5" class="dim">還沒有資料</td></tr>`}</tbody></table></section>`;
     const step = (t, i) => h`<div class="step"><b style="font-size:16px;text-align:left">${t}</b><div><i style="width:${f[0] ? f[i] / f[0] * 100 : 0}%"></i></div><b class="n">${f[i]}</b><span>${i > 0 && steps.includes(i - 1) && f[i - 1] > f[i] && `${f[i - 1] - f[i]} 位${why[i]}`}</span></div>`;
@@ -618,7 +621,7 @@ const TAB = {
   /* 回饋：問卷、每一題的結果、大家說的話 */
   back() {
     const e = now(), n = D.back.length, roles = [...new Set(D.back.map(x => x.who).filter(Boolean))], from = e.back_from;
-    const old = D.events.filter(x => x !== e && x.back && x.back.length).reverse(), url = `${here}?f=${e.code}`;
+    const old = real(D.events).filter(x => x !== e && x.back && x.back.length).reverse(), url = `${here}?f=${e.code}`;
     const edit = me && h`<details${!e.back.length && h` open`}><summary>${e.back.length ? '改題目' : '寫題目'}</summary><p class="dim">一行一題。冒號後面寫選項，用、隔開；沒寫冒號，就是讓他自己打字。前面寫【家長】【孩子】，就會分開填。</p>
         <textarea id="asks" aria-label="問卷的題目" style="min-height:220px">${backText(e.back.length ? e.back : BACK)}</textarea><div class="line"><button class="btn go" data-do="saveBack">${e.back.length ? '存好' : '用這些題目'}</button>${old.length > 0 && h`<select class="in" aria-label="照以前的活動" data-ch="backLike">${opts([['', '照以前的活動'], ...old.map(x => [x.code, `${md(x.day)} ${x.name}`])], '')}</select>`}</div></details>`;
     return h`<section class="box"><h2>${n ? `收到 ${n} 份回饋` : e.back.length ? '還沒有人填' : '先準備問卷'}</h2>${roles.length > 1 && h`<p>${roles.map(w => `${w} ${D.back.filter(x => x.who === w).length} 份`).join('，')}</p>`}
@@ -693,7 +696,7 @@ function seriesPage() {
 
 /* ---- 聯絡用的零件 ---- */
 function foresee(e) {   // 照以前的經驗，估這一場會來幾個人。辦過的場次太少就先不猜
-  const old = D.events.filter(x => x !== e && x.stats.came > 0), n = k => sum(old, x => x.stats[k]), rate = k => n(k) >= 10 ? n(k + '_came') / n(k) : n('came') / n('people');
+  const old = real(D.events).filter(x => x !== e && x.stats.came > 0), n = k => sum(old, x => x.stats[k]), rate = k => n(k) >= 10 ? n(k + '_came') / n(k) : n('came') / n('people');
   return n('people') < 20 ? 0 : Math.round(e.stats.ok * rate('ok') + e.stats.unsure * rate('unsure'));
 }
 function asking() {   // 這一場要聯絡的人。一張報名表問一次就好，一起報名的人放在同一張卡片
@@ -1027,7 +1030,8 @@ function editor() {
   const put = (k, t, type = 'text', hint = '') => h`<label class="f">${t}<input data-f="${k}" type="${type}" value="${f[k]}" placeholder="${hint}"></label>`;
   const tick = q => h`<label class="tick"><input type="checkbox" data-do="ask" data-v="${q}"${has(q) && h` checked`}>${q}</label>`;
   return h`<div class="split"><div style="display:grid;gap:20px;min-width:0">
-      ${!f.old && D.events.length > 0 && h`<section class="box"><h2>照以前的活動做，只要改日期</h2><div class="chips">${byDate().slice(0, 8).map(e => h`<button class="chip" data-do="like" data-v="${e.code}" aria-pressed="${yes(f.like === e.code)}">${e.name}，${md(e.day)}</button>`)}</div></section>`}
+      ${!f.old && D.events.length > 0 && !D.events.some(isTry) && h`<section class="box trybar"><div class="line wide"><div class="grow"><h2>想先看整個流程？</h2><p>挑一場複製一份，用假的名單從報名跑到辦完給你看。</p></div><button class="btn go" data-do="tryNew">先演練一場</button></div></section>`}
+      ${!f.old && D.events.length > 0 && h`<section class="box"><h2>照以前的活動做，只要改日期</h2><div class="chips">${real(byDate()).slice(0, 8).map(e => h`<button class="chip" data-do="like" data-v="${e.code}" aria-pressed="${yes(f.like === e.code)}">${e.name}，${md(e.day)}</button>`)}</div></section>`}
       <section class="box"><h2>活動資料</h2><div class="grid">${put('name', '活動名稱')}<label class="f">系列（可以不填）<input data-f="series" list="series" value="${f.series}" placeholder="同一系列可以加總，例如：親子活動"><datalist id="series">${seriesList().map(([t]) => h`<option value="${t}">`)}</datalist></label>${put('place', '地點')}${put('day', '日期', 'date')}${put('start_time', '開始時間', 'time')}${put('end_time', '結束時間（可以不填）', 'time')}
         ${!f.sheets && h`<label class="f">什麼時候停止報名<select data-f="close_rule">${opts(Object.entries(RULE), f.close_rule)}</select></label>`}</div></section>
       ${!f.sheets && h`<section class="box"><h2>報名表要問什麼</h2><p class="dim">姓名和電話一定會問。之後改題目，舊的答案不會不見。</p><div class="grid" style="gap:10px">${[...ASKS, ...own].map(a => tick(a.q))}</div>
@@ -1329,8 +1333,8 @@ const ACT = {   // 按鈕：data-do="名字" data-v="資料"
     draw();
   },
   like(v) {   // 以前用原本的網頁報名的活動，題目不全，把常用的補回來
-    const e = D.events.find(e => e.code === v), questions = e.questions.some(q => q.kind === 'people') ? [...e.questions] : inOrder([...blank().questions, ...e.questions.filter(q => !q.kind).map(q => ASKS.find(a => a.q === q.q) || q)]);
-    S.form = { ...formOf(e), questions, day: '', url: '', sheets: '', old: false, code: '', like: v }; draw(); toast('帶進來了，選一下日期就好');
+    const e = D.events.find(e => e.code === v);
+    S.form = { ...formOf(e), questions: askAll(e), day: '', url: '', sheets: '', old: false, code: '', like: v }; draw(); toast('帶進來了，選一下日期就好');
   },
   clone() { S.like = S.ev; location.hash = 'new'; },
   async saveEvent() {
@@ -1346,14 +1350,32 @@ const ACT = {   // 按鈕：data-do="名字" data-v="資料"
     if (f.old) { await db('PATCH', 'events?code=eq.' + f.code, data); if (f.confirm) await db('POST', 'rpc/tidy', { ev: f.code }); S.dirty = false; await load(); S.form = formOf(now()); draw(); return toast(sheeted(now()) ? '存好了' : '存好了，報名網頁已經跟著變'); }
     // 活動代碼自動取：月日加年份，例如 0313-27；同一天有兩場就再加 b、c
     const base = f.day.slice(5).replace('-', '') + '-' + f.day.slice(2, 4);
-    data.tell = { ...newTell(f.confirm), ...((f.tell || {}).ask || {}).text && f.tell };   // 照以前的活動做，改過的內容也帶過來
-    delete (data.tell.ask = { ...data.tell.ask }).now;
-    if (!data.tell.eve || data.tell.eve.old) data.tell.eve = tellOf({}, 'eve');   // 以前的活動沒有前一天提醒，後來補的先關著。新的活動照樣打開
-    if (data.tell.thanks.text === TELL.thanks.text.replace('〔問卷〕', '')) data.tell.thanks = { ...data.tell.thanks, text: TELL.thanks.text };
+    data.tell = tellAgain(f.tell, f.confirm);
     if ((f.back || []).length) data.back = f.back;   // 問卷的題目也帶過來
     data.code = [base, ...[...'bcdefghijk'].map(c => base + c)].find(c => !D.events.some(e => e.code === c));
     await db('POST', 'events', data);
     S.dirty = false; location.hash = data.code + (f.day < today() ? '/list' : '/link'); toast(f.day < today() ? '建好了，放在「辦完的活動」裡' : '建好了，報名網址在這裡');
+  },
+  async tryNew() {   // 演練：挑一場來複製。一次一場就好
+    const had = D.events.find(isTry), list = [...real(byDate()).filter(e => e.day >= today()).slice(0, 4), ...real(byDate()).filter(e => e.day < today())].slice(0, 4);
+    if (had) { location.hash = had.code; return; }
+    const e = list[await ask(h`<h2>要演練哪一場？</h2><p>會複製一份，用假的名單從報名跑到辦完。真的那一場不會動到，也不會真的寄信、傳簡訊、打電話。</p>`, [...list.map(e => `${md(e.day)} ${e.name}`), '先不要'])];
+    if (!e) return;
+    const tell = tellAgain(e.tell, false), code = 'try-' + e.code;
+    await db('POST', 'events', { code, name: '【演練】' + e.name, place: e.place, day: plus(today(), e.ask_days + 2), start_time: e.start_time, end_time: e.end_time, contact: e.contact, host: e.host || '', thanks: e.thanks || '', questions: askAll(e), max_party: Math.min(4, Math.max(2, e.max_party)), ask_days: e.ask_days, ...(e.line && { line: e.line }),
+      back: (e.back || []).length ? e.back : BACK, tell: { ...tell, thanks: { ...tell.thanks, auto: true }, try: { step: 0, from: e.code } } });
+    await tryStep(code, 0);
+  },
+  tryNext: () => tryStep(S.ev, tryOf(now()).step),
+  async tryScan() {   // 用自己的手機打開票務的畫面，才能真的掃一次
+    const pic = await EC.qr(linkOf(await tryShare('desk')));
+    await ask(h`<h2>用手機掃這個，打開票務的畫面</h2><img src="${pic.toDataURL()}" alt="票務畫面的 QR Code" style="display:block;width:240px;margin:12px auto"><p>打開之後，手機按「掃 QR Code」。電腦按「來賓的入場券」，用手機掃它。</p>`, ['好']);
+  },
+  async tryDrop() {
+    const code = S.ev;
+    if (!code.startsWith('try-') || !await sure('要刪掉這場演練嗎？假的名單會全部清掉，真的活動不會動到。')) return;
+    await db('DELETE', 'signups?event=eq.' + code); await db('DELETE', 'events?code=eq.' + code);
+    location.hash = 'home'; toast('演練清掉了');
   },
   async dropEvent() {
     const n = D.signups.length;   // 名單在試算表的才刪得掉，因為原本的還在
@@ -1400,7 +1422,7 @@ const SUBMIT = {   // 表單：data-go="名字"
     if (!v('name')) return say('姓名一定要填');
     const same = digits(v('phone')) ? D.signups.filter(r => r.phone === digits(v('phone')) && r.came == null) : [], had = same.find(r => r.name.replace(/\s/g, '') === v('name').replace(/\s/g, ''));   // 其實他有報名：姓名一樣就直接幫他報到，不要變成兩筆
     if (S.page !== 'team' && same.length && !had) return say(`這支電話有報名：${same[0].name}，還沒報到。是他，就在名單上按「報到」；不是他，電話先空著再加一次。`);
-    if (had && S.page !== 'team') await db('PATCH', 'signups?id=eq.' + had.id, { came: n, came_at: new Date().toISOString(), status: 'ok' });
+    if (had && S.page !== 'team') await db('PATCH', 'signups?id=eq.' + had.id, { came: n, came_at: new Date().toISOString(), status: inn(had) ? had.status : 'ok' });
     else if (S.page === 'team') await save(null, { name: v('name'), phone: v('phone'), came: n });
     else await db('POST', 'signups', { event: S.ev, name: v('name'), phone: digits(v('phone')), people: n, came: n, came_at: new Date().toISOString(), status: 'ok', source: '現場' });
     box.close(); await again(`${v('name')}，${n} 人，請入場${had ? '。他有報名，記在原本那一筆' : ''}`);
@@ -1446,6 +1468,14 @@ const LINES = {   // 每一場自己選。要改說明的字，改這裡
 };
 const formOf = e => ({ ...e, old: true, sheets: e.sheets.map(x => x.url || '原本的試算表').join('\n'), start_time: e.start_time.slice(0, 5), end_time: (e.end_time || '').slice(0, 5), max_people: e.max_people || '', questions: [...e.questions] });
 const blank = () => ({ name: '', place: '', day: '', start_time: '14:00', end_time: '', close_rule: 'day', max_people: '', max_party: 2, contact: '', host: '', thanks: '', url: '', sheets: '', series: '', confirm: false, line: 'maybe', back: [], ask_days: 3, questions: ASKS.filter(a => a.kind) });
+const askAll = e => e.questions.some(q => q.kind === 'people') ? [...e.questions] : inOrder([...blank().questions, ...e.questions.filter(q => !q.kind).map(q => ASKS.find(a => a.q === q.q) || q)]);   // 照以前的活動做。原本用自己的網頁報名的，題目不全，把常用的補回來
+function tellAgain(old, confirm) {   // 照以前的活動做，改過的通知內容也帶過來
+  const { try: _, ...tell } = { ...newTell(confirm), ...((old || {}).ask || {}).text && old };
+  delete (tell.ask = { ...tell.ask }).now;
+  if (!tell.eve || tell.eve.old) tell.eve = tellOf({}, 'eve');   // 以前的活動沒有前一天提醒，後來補的先關著。新的活動照樣打開
+  if (tell.thanks.text === TELL.thanks.text.replace('〔問卷〕', '')) tell.thanks = { ...tell.thanks, text: TELL.thanks.text };
+  return tell;
+}
 const inOrder = list => [   // 常用的題目、自己加的、備註排最後
   ...ASKS.filter(a => a.kind !== 'memo' && list.some(q => q.q === a.q)), ...list.filter(q => !ASKS.some(a => a.q === q.q)), ...list.filter(q => q.kind === 'memo')
 ];
@@ -1547,9 +1577,161 @@ function giveFile(name, blob) {
 }
 
 
-/* ========== 7. 開始 ========== */
+/* ========== 7. 演練 ========== */
+// 複製一場活動，用編出來的名單，從報名一路跑到辦完，每一步都停下來給你看。報名、回覆、報到走的是真的那條路，跟來賓、志工自己按的一樣，做完再對一次數字。
+// 不會弄到真的：代碼是 try- 開頭，總覽和別場的數字都不算它；電話是 0900000、060000 開頭的假號碼，按了不會撥出去；沒有 Email 和 LINE，所以不會寄信。
+// 「假設今天是哪一天」：把演練的日期往今天靠，前面做過的事一起往前推。你自己用真的電話報名的那一筆，演練不會去動。
+const isTry = e => e.code.startsWith('try-'), real = list => list.filter(e => !isTry(e)), tryOf = e => (e.tell || {}).try || { step: 0 };
+const isFake = r => /^(0900000|060000)/.test(telOf(r));
+const TRY = [   // 四步：名字、那時候是活動前幾天（0 當天、-1 隔天）、跑完停在哪一格、按鈕上的字
+  { t: '有人報名', n: e => e.ask_days + 2, tab: 'list' },
+  { t: '志工聯絡', n: e => e.ask_days, tab: 'tell', go: '下一步：志工開始聯絡，問會不會來' },
+  { t: '當天報到', n: () => 0, tab: 'door', go: '下一步：到了活動當天，大家來報到' },
+  { t: '看成果', n: () => -1, tab: 'sum', go: '下一步：到了活動隔天，收問卷、看成果' }
+];
+const CAST = {   // 編名單用的字
+  sur: [...'陳林黃張李王吳劉蔡楊許鄭謝洪郭邱曾廖賴徐'], giv: ['怡君', '志明', '淑芬', '建宏', '美玲', '家豪', '雅婷', '俊傑', '秀英', '文雄', '麗華', '明哲', '佩珊', '國強', '惠美', '宗翰', '雅雯', '育誠', '月娥', '承恩'],
+  job: ['退休', '家管', '教師', '上班族', '護理師', '自營', '公務員', '工程師'], memo: ['想坐前面一點', '會晚到 10 分鐘', '第一次參加', '朋友介紹的', '請問有停車位嗎'],
+  way: [['FB 廣告', '第一版'], ['FB 廣告', '第一版'], ['FB 廣告', '第二版'], ['FB 廣告', '第二版'], ['LINE 群組', ''], ['LINE 分享', ''], ['FB 貼文', ''], ['直接打開', '']], words: ['希望可以常常辦', '時間可以再長一點', '志工都很親切', '下次想帶朋友來', '內容很實用']
+};
+const trial = { on: '', text: '', done: 0, all: 1, at: 0, look: Promise.resolve() };   // 正在跑的演練：哪一場、在做什麼、做到第幾個
+let seed = 1;
+const dice = () => (seed = seed * 16807 % 2147483647) / 2147483647, pick = list => list[Math.floor(dice() * list.length)], fakeName = () => pick(CAST.sur) + pick(CAST.giv);
+async function hit(name, data) {   // 跟來賓、志工用的是同一條路。網路斷一下就再試
+  for (let n = 0; ; n++) try { return await EC.call(name, data); } catch (e) { if (n > 2) throw e; await new Promise(ok => setTimeout(ok, 900)); }
+}
+async function each(list, text, job) {   // 同時做 4 個。做完一個改一次數字，一秒多把整個畫面換新，看得到人一直進來。太快會看不清楚，所以全部至少花 6 秒
+  Object.assign(trial, { text, done: 0, all: Math.max(1, list.length) });
+  const todo = [...list], pace = Math.min(300, 24e3 / todo.length), wait = ms => new Promise(ok => setTimeout(ok, ms));
+  const hand = async () => { while (todo.length) { await Promise.all([job(todo.shift()), wait(pace)]); trial.done++; tick(); } };
+  await Promise.all([hand(), hand(), hand(), hand()]);
+}
+function tick() {
+  if ($('#trying')) { $('#trying').textContent = trying(); $('#tried').style.width = trial.done / trial.all * 100 + '%'; }
+  if (Date.now() - trial.at > 1500) { trial.at = Date.now(); trial.look = trial.look.then(load).then(draw).catch(() => {}); }
+}
+const trying = () => `${trial.text}　${trial.done} / ${trial.all}`;
+const tryShare = async kind => D.shares.find(l => l.event === S.ev && l.kind === kind && l.is_on) || (await db('POST', 'shares', { event: S.ev, kind, pass: '', until: now().day }))[0];   // 名單是假的，連結不用密碼，按了就看得到
+async function tryMove(e, n) {   // 假裝過了幾天：活動往今天靠近，做過的事的時間一起往前推
+  const days = daysTo(e) - n, back = t => t && new Date(new Date(t) - days * 864e5).toISOString(), same = ',resolution=merge-duplicates';
+  if (!days) return;
+  await db('POST', 'signups?on_conflict=key', D.signups.map(r => ({ key: r.key, event: r.event, name: r.name, created_at: back(r.created_at), came_at: back(r.came_at), told: Object.fromEntries(Object.entries(r.told || {}).map(([k, v]) => [k, v && v.at ? { ...v, at: back(v.at) } : v])) })), same);
+  const seen = await all(`visits?select=event,id,visitor,created_at&event=eq.${e.code}&order=id`);
+  if (seen.length) await db('POST', 'visits?on_conflict=event,id', seen.map(v => ({ ...v, created_at: back(v.created_at) })), same);
+  await db('PATCH', 'events?code=eq.' + e.code, { day: plus(e.day, -days) });
+}
+const TRYING = [   // 每一步做什麼。said 是跑完要說的話，test 是要對的數字：[是什麼, 應該是, 畫面上是]
+  async e => {   // 有人報名：人數照原本那一場，時間散在前幾天。每一位都真的送一次報名表
+    const like = (D.events.find(x => x.code === tryOf(e).from) || {}).stats || {}, n = Math.min(120, Math.max(40, like.signups || 0)), extra = like.signups ? like.people / like.signups - 1 : .3, id = () => crypto.randomUUID(), iso = t => new Date(t).toISOString();
+    const time = () => { const t = Date.now() - dice() ** 1.2 * 9 * 864e5; return Math.min(+tw(t).slice(11, 13) < 7 ? t - 9 * 36e5 : t, Date.now() - 18e4); };   // 半夜的往前挪到晚上
+    const see = step => { const [source, version] = pick(CAST.way); return { id: id(), visitor: id(), step, seconds: Math.floor(8 + dice() * 80) * step, source, version, page: '/', device: dice() < .86 ? '手機' : '電腦', bot: false }; };
+    const reply = mate => Object.fromEntries(e.questions.filter(q => !q.kind && (!mate || q.each)).map(q => [q.q, q.options ? pick(q.options) : q.q === '職業' ? pick(CAST.job) : '演練']));
+    const list = Array.from({ length: n }, time).sort((a, b) => a - b).map((at, k) => {
+      const home = k % 23 === 11, tel = (home ? '060000' : '0900000') + (101 + (k % 31 === 9 ? k - 1 : k)), mates = Array.from({ length: Math.min(e.max_party - 1, (dice() < extra) + (dice() < extra - 1)) }, () => ({ name: fakeName(), phone: '', answers: reply(true) }));   // 有幾位留市話，有幾家人共用一支電話
+      return { at, p: { event: e.code, rid: id(), website: '', name: fakeName(), phone: tel, email: '', people: 1 + mates.length, mates, answers: reply(), memo: k % 9 === 4 ? pick(CAST.memo) : '', visit: see(3) } };
+    });
+    list.forEach((x, k) => { if (k % 31 === 9) while (x.p.name === list[k - 1].p.name) x.p.name = fakeName(); });
+    const left = D.signups.filter(r => isFake(r) && !r.lead);   // 上次做到一半停住，重來就先清掉
+    if (left.length) await db('DELETE', `signups?or=(id.in.(${left.map(r => r.id)}),lead.in.(${left.map(r => r.id)}))`);
+    await db('DELETE', 'visits?event=eq.' + e.code);
+    await db('POST', 'visits', [...list.map(x => ({ event: e.code, created_at: iso(x.at - 12e4), ...x.p.visit })), ...Array.from({ length: n * 5 }, () => { const x = dice(); return { event: e.code, created_at: iso(time()), ...see(x < .72 ? 1 : x < .9 ? 2 : 3) }; })]);
+    const wrong = [], keys = new Map();
+    await each(list, '有人報名', async x => {
+      const r = await hit('signup', { p: x.p });
+      if (!r.ok) return wrong.push(`${x.p.name}：${r.message}`);
+      keys.set(x, r.me.key);
+      await db('PATCH', `signups?key=in.(${[r.me, ...r.mates].map(y => y.key)})`, { created_at: iso(x.at) });
+    });
+    const more = await hit('signup', { p: { ...list[0].p, rid: id() } }), twice = await hit('signup', { p: list[0].p }), good = [...keys.keys()], homes = list.filter((x, k) => k % 31 === 9).length;
+    return { said: () => `${good.length} 筆報名，一共 ${sum(good, x => x.p.people)} 人。${homes} 家人共用一支電話，分開報名，各算一筆。有 1 位重複報名，系統擋下來了。`,
+      test: s => [['沒有報成功的', '0', wrong.length ? wrong.join('、') : '0'], ['報名筆數', good.length, s.signups], ['報名人數', sum(good, x => x.p.people), s.people], ['從網頁來報名的', good.length, s.steps[3]], ['重複報名有擋下來', false, more.ok], ['按兩下不會變成兩筆', keys.get(list[0]), (twice.me || {}).key]] };
+  },
+  async e => {   // 志工聯絡：手機的傳簡訊，他點連結自己回；市話的打電話，當場就知道
+    const link = (await tryShare('call')).key, want = new Map(), by = k => [...D.party.values()].filter(g => isFake(g[0]) && ((g[0].told || {}).ask || {}).by === k).length, todo = [...D.party.values()].filter(g => g.every(r => isFake(r) && r.status === 'new'));
+    await each(todo.slice(0, -3), '志工正在聯絡', async g => {
+      const how = /^09/.test(telOf(g[0])) ? '簡訊' : '電話', x = dice(), way = x < .8 ? 'ok' : x < .88 ? 'off' : x < .92 && g.length > 1 ? 'part' : '', to = r => way === 'part' ? (r === g[0] ? 'ok' : 'off') : way || 'called';
+      for (const r of g) await hit('team', { link, pass: '', who: r.id, patch: { told: { ...r.told, ask: { by: how, at: new Date().toISOString() } }, status: how === '簡訊' ? 'called' : to(r) } });
+      if (how === '簡訊' && way) await hit('ticket', { ticket_key: g[0].key, reply: way === 'off' ? 'off' : 'ok' });
+      if (how === '簡訊' && way === 'part') for (const r of g.slice(1)) await hit('ticket', { ticket_key: g[0].key, reply: 'off', who: r.key });
+      g.forEach(r => want.set(r.id, to(r)));
+    });
+    const back = todo.find(g => /^09/.test(telOf(g[0])) && g.every(r => want.get(r.id) === 'off'));   // 有一位說不來，後來又可以來了
+    if (back) { await hit('ticket', { ticket_key: back[0].key, reply: 'ok' }); back.forEach(r => want.set(r.id, 'ok')); }
+    const is = r => want.get(r.id) || r.status, n = k => sum(D.signups, r => is(r) === k ? r.people : 0);
+    return { said: s => `志工傳了 ${by('簡訊')} 則簡訊、打了 ${by('電話')} 通電話。${s.ok} 人會來，${s.off} 人不來，${s.asked} 人還沒回。最後 3 筆沒有聯絡，留給你自己按按看。`,
+      test: s => [['確定會來', n('ok'), s.ok], ['不來了', n('off'), s.off], ['等回覆', n('called'), s.asked], ['還沒問', n('new'), s.unsure - s.asked], ['狀況不對的人', 0, D.signups.filter(r => r.status !== is(r)).length]] };
+  },
+  async e => {   // 當天報到：掃 QR Code、報末三碼、自己掃門口的 QR Code、沒報名現場加入
+    const desk = (await tryShare('desk')).key, door = (await tryShare('door')).key, want = new Map(), by = { 掃: 0, 找: 0, 門: 0 }, same = {}, before = sum(D.signups, r => r.came || 0), at = () => new Date(Date.now() - dice() * 12e5).toISOString();
+    D.signups.forEach(r => { same[telOf(r)] = (same[telOf(r)] || new Set()).add(r.lead || r.id); });
+    const todo = [...D.party.values()].filter(g => g.every(isFake)).map(g => {
+      const rows = g.filter(r => r.came == null), ok = rows.filter(r => r.status === 'ok'), maybe = rows.filter(r => ['new', 'called'].includes(r.status)), x = dice();
+      return { g, come: ok.length ? (x < .9 ? ok : x < .94 ? ok.slice(0, 1) : []) : x < .35 ? maybe : [], own: ok.length === g.length && x < .3 && same[telOf(g[0])].size === 1 };   // own：全家都說會來，自己掃門口的 QR Code
+    });
+    const sorry = todo.find(x => x.g.every(r => r.status === 'off' && r.came == null)); if (sorry) sorry.come = [sorry.g[0]];   // 說不來的，後來又來了
+    const keep = todo.find(x => x.g.length > 1 && x.come.length === x.g.length && same[telOf(x.g[0])].size === 1 && x.g.every(r => r.status === 'ok')); if (keep) keep.come = [];   // 留一家不報到，給你自己試門口報到
+    const one = todo.find(x => x.g.length === 1 && x.come.length && x.g[0].status === 'ok'); if (one) one.come = [];   // 再留一位，給你自己掃他的 QR Code
+    await each(todo.filter(x => x.come.length), '大家來報到', async ({ g, come, own }) => {
+      if (own) {
+        const phone = telOf(g[0]), r = await hit('check_in', { link: door, phone });
+        if (!r.came) await hit('check_in', { link: door, phone, ...(r.list ? { who: Object.fromEntries(r.list.map(x => [x.key, x.people])) } : { n: sum(come, r => r.people) }) });
+      } else for (const r of come) await hit('team', { link: desk, pass: '', who: r.id, patch: { came: r.people, came_at: at(), status: inn(r) ? r.status : 'ok' } });
+      come.forEach(r => want.set(r.id, r.people)); by[own ? '門' : dice() < .2 ? '找' : '掃'] += sum(come, r => r.people);
+    });
+    const late = sum(todo.flatMap(x => x.come), r => ['new', 'called'].includes(r.status) ? r.people : 0), had = e.stats.walk, walk = had ? [] : [1, 2, 1, 1, 2];
+    await each(walk, '沒有報名，現場加入', n => hit('team', { link: desk, pass: '', who: null, patch: { name: fakeName(), phone: '', came: n } }));
+    const is = r => want.get(r.id) ?? r.came, mine = () => D.signups.filter(r => r.source !== '現場');
+    return { said: s => `${before ? `前面已經到了 ${before} 人。` : ''}票務掃了 ${by.掃} 人的 QR Code，${by.找} 人報電話末三碼，${by.門} 人自己掃門口的 QR Code。沒有報名的，現場加了 ${s.walk} 人。一共到了 ${s.came + s.walk} 人，其中 ${late} 人活動前一直沒回${sorry ? '，1 人本來說不來' : ''}，照樣報到。`, self: { ...(keep && { tel: telOf(keep.g[0]), n: keep.g.length }), ...(one && { key: one.g[0].key }) },
+      test: s => [['報名的人到了', sum(mine(), r => is(r) || 0), s.came], ['現場加入', had + sum(walk, n => n), s.walk], ['報到不對的人', 0, mine().filter(r => r.came !== is(r)).length], ['到了卻還寫「不來了」的人', 0, D.signups.filter(r => r.came != null && !inn(r)).length]] };
+  },
+  async e => {   // 活動隔天：大約一半的人填問卷
+    const had = e.stats.back, came = e.stats.came, roles = [...new Set(e.back.map(q => q.who || ''))], list = Array.from({ length: had ? 0 : Math.round(D.signups.filter(r => r.came != null).length * .45) });
+    let n = had;
+    await each(list, '來賓填問卷', async () => {
+      const who = pick(roles), answers = Object.fromEntries(e.back.filter(q => (q.who || '') === who).map(q => [q.q, q.options ? q.options[Math.floor(dice() ** 2 * q.options.length)] : dice() < .3 ? pick(CAST.words) : '']).filter(x => x[1]));
+      const r = await hit('feedback', { ev: e.code, p: { key: crypto.randomUUID(), who, answers, website: '' } });
+      if (r.ok) n++;
+    });
+    return { said: s => `報名 ${s.people} 人，來了 ${s.came} 人，出席率 ${pct(s.came, s.people)}%，另外現場加入 ${s.walk} 人。收到 ${s.back} 份問卷，按「回饋」看得到大家怎麼說。`,
+      test: s => [['收到的問卷', n, s.back], ['來了幾人', came, s.came], ['報名網頁的人數', true, s.steps[3] >= s.signups - D.signups.filter(r => !r.lead && !r.visit && r.source !== '現場').length]] };
+  }
+];
+async function tryStep(code, i) {   // 跑一步：換到那一格、一個一個做、對數字、記下來
+  S.hash = `#${code}/${TRY[i].tab}`; history.replaceState(null, '', S.hash); S.dirty = false;
+  Object.assign(S, { ev: code, page: TRY[i].tab, q: '', only: 'all', src: '', sort: -1, max: 500, log: false, split: 0, more: false, given: false, note: false });
+  Object.assign(trial, { on: code, text: '準備中', done: 0, all: 1, at: Date.now(), bad: '' }); document.body.classList.add('trying');
+  seed = [...code + i].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 2147483647, 7);
+  try {
+    await load(); draw(); scrollTo(0, 0);
+    if (i) { await tryMove(now(), TRY[i].n(now())); await load(); draw(); }
+    const { said, test, self } = await TRYING[i](now());
+    await trial.look; await load();
+    const s = now().stats, list = test(s), tell = { ...now().tell, try: { ...tryOf(now()), step: i + 1, said: said(s), self: self || null, test: list.length, bad: list.filter(([, a, b]) => a !== b).map(([k, a, b]) => `${k}：應該是 ${a}，結果是 ${b}`) } };
+    await db('PATCH', 'events?code=eq.' + code, { tell }); now().tell = tell;
+  } catch (e) { trial.bad = e.message === 'Failed to fetch' ? '網路斷了' : e.message; } finally { trial.on = ''; document.body.classList.remove('trying'); }
+  draw(); scrollTo(0, 0);
+}
+function tryBar(e) {   // 演練的那一條：現在假設是哪一天、剛剛發生什麼事、下一步
+  const t = tryOf(e), on = trial.on === e.code, next = TRY[t.step], n = daysTo(e), at = k => D.shares.find(l => l.event === e.code && l.kind === k), one = k => { const g = D.signups.filter(r => !r.lead && r.status === k && r.source !== '現場' && isFake(r)); return g.find(r => r.came == null) || g[0]; }, open = (text, url) => url && h`<a class="btn" href="${url}" target="_blank" rel="noopener">${text}</a>`, card = r => r && `${here}?t=${r.key}`;
+  const see = [[], [open('來賓看到的報名表', `${here}?e=${e.code}&preview=1`)], [open('志工的畫面', at('call') && linkOf(at('call'))), open('來賓點開簡訊看到的', card(one('called'))), open('他回了「我會到」之後', card(one('ok')))], [open('票務的畫面', at('desk') && linkOf(at('desk'))), open('門口自己報到', at('door') && linkOf(at('door'))), open('來賓的入場券', card(t.self && t.self.key ? t.self : one('ok')))], [open('來賓填的問卷', `${here}?f=${e.code}`)]][t.step];
+  return h`<section class="box trybar"><div class="line wide"><b>演練。名單是假的，不會真的寄信、傳簡訊、打電話</b>${!on && h`<button class="btn" data-do="tryDrop">刪掉演練</button>`}</div>
+    <ol class="walk">${TRY.map((x, i) => h`<li class="${i < t.step && 'did'}"${(on ? i === t.step : i === t.step - 1) && h` aria-current="step"`}>${x.t}</li>`)}</ol>
+    ${on ? h`<h2 id="trying" role="status">${trying()}</h2><div class="meter"><i id="tried" style="width:${trial.done / trial.all * 100}%"></i></div>`
+      : trial.bad || !t.step ? h`<h2>做到一半停住了${trial.bad && `：${trial.bad}`}</h2><div class="line"><button class="btn go big" data-do="tryNext">再試一次</button></div>`
+      : h`<div><h2>${n > 0 ? `假設現在是活動前 ${n} 天` : n ? '假設活動已經辦完了' : '假設今天就是活動當天'}</h2><p style="font-size:18px">${t.said}</p>${t.bad.length ? h`<p class="say">有 ${t.bad.length} 個地方不對，請拍下來給 Claude 看：${t.bad.join('；')}</p>` : h`<p class="dim">對過 ${t.test} 個數字，都正確。</p>`}</div>
+        <div class="line">${next && h`<button class="btn go big" data-do="tryNext">${next.go}</button>`}${see}</div>
+        ${t.step === 1 && h`<p class="dim">想試真的簡訊、LINE、Email：先按「分享」，用你的手機掃 QR Code 報名一筆。後面的演練不會動到你那一筆，留給你自己按。</p>`}${t.step === 3 && h`<div class="self"><b>想自己試試看</b><ul>${t.self && t.self.tel && h`<li>門口報到：按「門口自己報到」，電話填 <b class="n">${tel(t.self.tel)}</b>，${'door_v1' in D.set ? '選名字，按確定' : `按 ${t.self.n} 人`}。這一家 ${t.self.n} 個人還沒報到。</li>`}<li class="pc">掃 QR Code：<button class="btn" data-do="tryScan">用手機打開票務的畫面</button>，再按上面的「來賓的入場券」，用手機掃電腦上的 QR Code。</li></ul></div>`}${!next && h`<p class="dim">上面每一格都可以按進去看。看完按「刪掉演練」，假的名單會全部清掉。</p>`}`}</section>`;
+}
+document.addEventListener('click', ev => {   // 演練的電話是假的，按了不會真的撥出去、傳出去
+  const a = ev.target.closest('a[href^="tel:0900000"],a[href^="sms:0900000"],a[href^="tel:060000"]');
+  if (a) { ev.preventDefault(); if (!a.dataset.do) toast('這是演練的假電話，不會真的打出去'); }
+}, true);
+
+
+/* ========== 8. 開始 ========== */
 async function route() {   // 網址 # 後面寫的是哪一場、哪一格，例如 #0313-27/list
   if (!me) return draw();
+  if (trial.on) { history.replaceState(null, '', S.hash); return toast('演練正在跑，等它做完就好'); }
   if (S.dirty && !await sure('剛剛填的還沒存，要放棄嗎？')) { history.replaceState(null, '', S.hash); return draw(); }   // 不放棄就留在原來那一頁
   S.dirty = false; S.hash = location.hash || '#home';
   const [a = '', b] = (me.lead ? me.lead + '/' + (location.hash.split('/')[1] || '') : location.hash.slice(1)).split('/'), before = S.page + S.ev;
@@ -1597,9 +1779,9 @@ async function openShare(pass) {
   draw();
 }
 addEventListener('hashchange', start);
-addEventListener('beforeunload', ev => { if (S.dirty) ev.preventDefault(); });   // 填到一半關掉網頁，瀏覽器會先問
+addEventListener('beforeunload', ev => { if (S.dirty || trial.on) ev.preventDefault(); });   // 填到一半、演練跑到一半關掉網頁，瀏覽器會先問
 const quiet = () => refresh().catch(() => {});   // 自動更新失敗就算了，下一分鐘再試
-setInterval(quiet, 15e3);
+setInterval(quiet, 5e3);
 document.addEventListener('visibilitychange', quiet);
 openPage(new URLSearchParams(location.search));
 </script>

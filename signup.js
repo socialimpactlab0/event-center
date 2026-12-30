@@ -44,8 +44,8 @@
 
 
   /* ---------- 跟資料庫說話 ---------- */
-  async function send(method, path, body, token) {
-    const headers = { apikey: EC.key, 'Content-Type': 'application/json', Prefer: 'return=representation' };
+  async function send(method, path, body, token, prefer = '') {
+    const headers = { apikey: EC.key, 'Content-Type': 'application/json', Prefer: 'return=representation' + prefer };
     if (token) headers.Authorization = 'Bearer ' + token;
     const r = await fetch(EC.url + path, { method, headers, body: body && JSON.stringify(body), keepalive: path.endsWith('/track') });
     const text = await r.text();
@@ -313,18 +313,35 @@
       const f = box.querySelector('form');
       if (f) f.onsubmit = ev => { ev.preventDefault(); go(f.elements.phone.value); };
     };
-    const go = async (phone, n) => {
+    const pick = (r, phone) => {   // 同一支電話有好幾位：點名字，可以點好幾位，再按確定。只剩一位沒到的，先幫他點好
+      const only = r.list.length === 1;
+      box.innerHTML = `${head(e)}<h2>${r.again ? `您報到過了，還有 ${r.people} 位沒到` : '今天誰到了？'}</h2><p>${only ? '到了就按「確定」。' : '點名字，可以點好幾位，再按「確定」。'}</p><form novalidate>${r.list.map(x => `
+        <div><label class="ec-pick ec-wide ec-tick"><input type="checkbox" value="${esc(x.key)}"${only ? ' checked' : ''}><span>${esc(x.name)}<b>${x.off ? '說過不來' : x.people > 1 ? `報 ${x.people} 人` : ''}</b></span></label>${x.people > 1 ? `
+          <label class="ec-f ec-many"${only ? '' : ' hidden'}><span>到了幾位</span><select>${Array.from({ length: x.people + 1 }, (_, i) => `<option${i + 1 === x.people ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>` : ''}</div>`).join('')}
+        <button class="ec-go">確定，報到</button><p class="ec-say" role="status"></p></form><button type="button" class="ec-more">${r.again ? '還沒到' : '電話打錯了，重新填'}</button>`;
+      const f = box.querySelector('form'), all = [...f.querySelectorAll('input')], num = el => el.closest('div').querySelector('select');
+      f.onchange = () => { all.forEach(el => { const s = num(el); if (s) s.closest('label').hidden = !el.checked; }); f.querySelector('.ec-say').textContent = ''; };
+      f.onsubmit = ev => {
+        ev.preventDefault();
+        const on = all.filter(el => el.checked);
+        if (!on.length) { f.querySelector('.ec-say').textContent = '請先點名字'; return; }
+        go(phone, { who: Object.fromEntries(on.map(el => [el.value, num(el) ? +num(el).value : 1])) });
+      };
+      box.querySelector('.ec-more').onclick = () => form_('');
+    };
+    const go = async (phone, more) => {
       const say = box.querySelector('.ec-say');
       if (say) say.textContent = '請等一下…';
-      const r = await tryCall('check_in', { link: key, phone, n });
+      const r = await tryCall('check_in', { link: key, phone, ...more });
       if (!r || !r.ok) return form_(r ? r.message : '網路不太穩，請再按一次，或直接找服務台。', phone);
-      if (!r.came) {   // 不只一位：先問到了幾位。again 是他自己報到過了，還有人沒到
+      if (!r.came && r.list) return pick(r, phone);
+      if (!r.came) {   // 只留一個人的姓名，報了好幾位：先問到了幾位。again 是他自己報到過了，還有人沒到
         box.innerHTML = `${head(e)}<h2>${r.again ? `您報到過了，還有 ${r.people} 位沒到` : '今天來幾位？'}</h2><p>${r.again ? '現在到了嗎？' : `您報名 ${r.people} 人`}</p><div class="ec-row">${
           Array.from({ length: r.people + (r.again ? 0 : 1) }, (_, i) => `<button type="button" class="ec-more" data-n="${i + 1}">${i + 1} ${r.again ? '位到了' : '人'}</button>`).join('')}${r.again ? '<button type="button" class="ec-more" data-n="0">還沒到</button>' : ''}</div>`;
-        box.querySelectorAll('[data-n]').forEach(b => { b.onclick = () => +b.dataset.n ? go(phone, Number(b.dataset.n)) : form_(''); });
+        box.querySelectorAll('[data-n]').forEach(b => { b.onclick = () => +b.dataset.n ? go(phone, { n: +b.dataset.n }) : form_(''); });
         return;
       }
-      box.innerHTML = `${head(e)}<div class="ec-in"><b>報到完成，請入場</b>${esc(r.name)}，${r.came} 人，${clock(r.came_at)}</div><button type="button" class="ec-more">再報到一位</button>`;
+      box.innerHTML = `${head(e)}<div class="ec-in"><b>報到完成，請入場</b>${esc(r.name)}，${r.came} 人，${clock(r.came_at)}</div>${r.left ? `<p>還有 ${r.left} 位沒到，到了再掃一次就好。</p>` : ''}<button type="button" class="ec-more">再報到一位</button>`;
       box.querySelector('button').onclick = () => form_('');
     };
     form_('');
@@ -412,6 +429,7 @@
 .ec-pick span{display:flex;align-items:center;justify-content:center;min-height:56px;padding:8px 16px;border:2px solid #b3beb8;border-radius:12px;font-weight:700}
 .ec-pick input:checked+span{border-color:var(--ec-main,#00594b);background:var(--ec-soft,#e4f5c4)}.ec-pick input:disabled+span{background:#e8ecea;color:#404c47}
 .ec-wide span{justify-content:space-between;gap:12px}.ec-wide b{white-space:nowrap}
+.ec-tick span{justify-content:flex-start;font-size:20px}.ec-tick b{margin-left:auto;font-size:16px;font-weight:400}.ec-tick span::before{content:"";display:grid;place-items:center;flex:none;width:30px;height:30px;border:2px solid #7b8a84;border-radius:8px;background:#fff}.ec-tick input:checked+span::before{content:"✓";border-color:var(--ec-main,#00594b);background:var(--ec-main,#00594b);color:#fff}.ec .ec-many{margin:8px 0 4px 42px!important}
 .ec-agree{display:grid;grid-template-columns:28px 1fr;gap:12px;cursor:pointer}.ec-agree input{width:28px;height:28px;margin:0;accent-color:var(--ec-main,#00594b)}
 .ec-go,.ec-more{display:flex;align-items:center;justify-content:center;width:100%;min-height:60px;border-radius:12px;font-size:20px!important;cursor:pointer;text-decoration:none}
 .ec .ec-go,.ec .ec-more{font-weight:700}.ec .ec-go{border:0;background:var(--ec-main,#00594b);color:#fff}.ec .ec-go:disabled{opacity:.6}.ec .ec-more{margin:12px 0;border:2px solid currentColor;background:none;color:inherit}
