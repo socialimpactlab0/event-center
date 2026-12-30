@@ -233,9 +233,10 @@
     document.title = r.event.name + '入場券';
     show(box, r, { help: helper(r.event.contact) });
   }
+  const pass = (name, n, pic) => `<div class="ec-gate"><b>入場證</b><span>${esc(name)}，${n} 人</span>${pic}<p>進場時給工作人員掃一下，只能進去一次</p></div>`;   // 報到之後進場還要再驗一次的活動才有
   function show(box, r, more) {   // more.phone 有值就是剛報名完；more.split 是一起報名的人分開回答
     const e = r.event, me = r.me, all = [me, ...(r.mates || [])], many = all.length > 1, link = x => EC.site + '?t=' + x.key, today = tw(Date.now()).slice(0, 10), fresh = 'phone' in more;
-    const names = all.map(x => x.name).join('、'), here = x => [x.me, ...(x.mates || [])].filter(p => p.came).length, count = all.reduce((n, x) => n + x.people, 0);
+    const names = all.map(x => x.name).join('、'), now_ = x => [x.me, ...(x.mates || [])].map(p => (p.came || 0) + (p.in_at || '')).join(), here = x => [x.me, ...(x.mates || [])].filter(p => p.came).length, count = all.reduce((n, x) => n + x.people, 0);
     const some = !many && me.max > 1;   // some：報了好幾個人，但是只留一個人的姓名
     const wait = all.filter(x => !x.came && !['ok', 'off'].includes(x.status)), asking = me.ask && !fresh && !me.over && (wait.length > 0 || (some && more.split && !me.came)), gone = all.every(x => x.status === 'off' && !x.came);
     const first = e.confirm && !me.sure && !me.came && !me.over && !gone, queue = first && me.status === 'wait', by = me.due ? `請在 ${week(me.due)}晚上 8 點前` : '請盡快';   // first：還沒確認過，還不算報名完成。queue：在排候補
@@ -243,14 +244,16 @@
     const a = (t, href, look) => `<a class="${look || 'ec-more'}" target="_blank" rel="noopener" href="${esc(href)}">${t}</a>`;
     const lineOf = x => `https://line.me/R/oaMessage/${encodeURIComponent(e.line)}/?${encodeURIComponent('我要收提醒 ' + x.key)}`;
     const b = (t, reply, look, x, num) => `<button type="button" class="${look || 'ec-more'}" data-reply="${reply}"${x ? ` data-who="${esc(x.key)}"` : ''}${num ? ` data-num="${num}"` : ''}>${t}</button>`;
-    const one = x => {   // 一個人一張：到了、不能來、還沒回答，或是入場 QR Code
+    const code = x => `<img class="ec-qr" data-key="${esc(x.key)}" alt="${esc(x.name)}的入場 QR Code" hidden>`;
+    const one = x => {   // 一個人一張：到了、不能來、還沒回答，或是入場 QR Code。進場要再驗一次的活動，報到完變成入場證
       const name = many ? `<b>${esc(x.name)}</b>` : '';
-      if (x.came) return `<div class="ec-in">${name}<b>可以入場</b>${x.came} 人，${clock(x.came_at)} 報到</div>`;
+      if (x.came && e.gate && !x.in_at && !me.over) return pass(x.name, x.came, code(x));
+      if (x.came) return `<div class="ec-in">${name}<b>${!e.gate ? '可以入場' : x.in_at ? '已經入場' : '報到完成'}</b>${x.came} 人，${x.in_at ? `${clock(x.in_at)} 入場` : `${clock(x.came_at)} 報到`}</div>`;
       if (me.over) return '';
       if (x.status === 'off') return `<div class="ec-who">${name}不能來了${b('又可以來了', 'ok', 'ec-link', x)}</div>`;
       if (x.status === 'wait') return `<div class="ec-who">${name}候補中</div>`;
       if (x.status !== 'ok') return asking ? `<div class="ec-who">${name}${b('會到', 'ok', '', x)}${b('不能來', 'off', '', x)}</div>` : '';
-      return `<div class="ec-pass${many ? '' : ' ec-solo'}">${name}<img class="ec-qr" data-key="${esc(x.key)}" alt="${esc(x.name)}的入場 QR Code" hidden><p class="ec-mid">入場時給工作人員掃一下${x.tail ? `，或報電話末三碼 <b>${esc(x.tail)}</b>` : ''}</p>${x !== me ? a(`傳給${esc(x.name)}`, mine(x)) : some ? '<button type="button" class="ec-link" data-split>人數不對，改一下</button>' : ''}</div>`;
+      return `<div class="ec-pass${many ? '' : ' ec-solo'}">${name}${code(x)}<p class="ec-mid">${e.gate ? '報到' : '入場'}時給工作人員掃一下${x.tail ? `，或報電話末三碼 <b>${esc(x.tail)}</b>` : ''}</p>${x !== me ? a(`傳給${esc(x.name)}`, mine(x)) : some ? '<button type="button" class="ec-link" data-split>人數不對，改一下</button>' : ''}</div>`;
     };
     const part = me.over && !here(r) ? '<p class="ec-big">活動已經結束，謝謝您。</p>'
       : gone ? `<p class="ec-big">收到，謝謝您告訴我們。</p><p>希望下次有機會見到您。</p>${b(many ? '我們還是會到' : '我還是會到', 'ok')}`
@@ -292,10 +295,10 @@
     const pics = box.querySelectorAll('.ec-qr');
     pics.forEach(img => qr(link({ key: img.dataset.key })).then(c => { img.src = c.toDataURL(); img.hidden = false; }).catch(() => {}));   // 小工具拿不到也沒關係，報末三碼就好
     clearInterval(show.timer);
-    if (pics.length && e.day === today) show.timer = setInterval(async () => {   // 活動當天開著入場券，工作人員一掃，畫面就變成「可以入場」
+    if (pics.length && e.day === today) show.timer = setInterval(async () => {   // 活動當天開著入場券，工作人員一掃，畫面就變成「可以入場」或入場證
       if (document.hidden || !pics[0].isConnected) return;
       const x = await call('ticket', { ticket_key: me.key }).catch(() => null);
-      if (x && x.me && here(x) > here(r)) show(box, x, more);
+      if (x && x.me && now_(x) !== now_(r)) show(box, x, more);
     }, 6000);
   }
 
@@ -313,12 +316,15 @@
       const f = box.querySelector('form');
       if (f) f.onsubmit = ev => { ev.preventDefault(); go(f.elements.phone.value); };
     };
+    const passes = r => (r.pass || []).length ? `<p>${r.pass.length > 1 ? '入場證一人一張。' : ''}先截圖，進場時比較快。</p>${r.pass.map(x => pass(x.name, x.people, `<img class="ec-qr" data-code="${esc(x.code)}" alt="${esc(x.name)}的入場證" hidden>`)).join('')}` : '';   // 進場要再驗一次的活動，報到完給他入場證
+    const paint = () => box.querySelectorAll('[data-code]').forEach(img => qr(`${EC.site}?g=${img.dataset.code}`).then(c => { img.src = c.toDataURL(); img.hidden = false; }).catch(() => { img.replaceWith('QR Code 出不來，請跟入口的工作人員說電話末三碼'); }));
     const pick = (r, phone) => {   // 同一支電話有好幾位：點名字，可以點好幾位，再按確定。只剩一位沒到的，先幫他點好
       const only = r.list.length === 1;
       box.innerHTML = `${head(e)}<h2>${r.again ? `您報到過了，還有 ${r.people} 位沒到` : '今天誰到了？'}</h2><p>${only ? '到了就按「確定」。' : '點名字，可以點好幾位，再按「確定」。'}</p><form novalidate>${r.list.map(x => `
         <div><label class="ec-pick ec-wide ec-tick"><input type="checkbox" value="${esc(x.key)}"${only ? ' checked' : ''}><span>${esc(x.name)}<b>${x.off ? '說過不來' : x.people > 1 ? `報 ${x.people} 人` : ''}</b></span></label>${x.people > 1 ? `
           <label class="ec-f ec-many"${only ? '' : ' hidden'}><span>到了幾位</span><select>${Array.from({ length: x.people + 1 }, (_, i) => `<option${i + 1 === x.people ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>` : ''}</div>`).join('')}
-        <button class="ec-go">確定，報到</button><p class="ec-say" role="status"></p></form><button type="button" class="ec-more">${r.again ? '還沒到' : '電話打錯了，重新填'}</button>`;
+        <button class="ec-go">確定，報到</button><p class="ec-say" role="status"></p></form><button type="button" class="ec-more">${r.again ? '還沒到' : '電話打錯了，重新填'}</button>${passes(r)}`;
+      paint();
       const f = box.querySelector('form'), all = [...f.querySelectorAll('input')], num = el => el.closest('div').querySelector('select');
       f.onchange = () => { all.forEach(el => { const s = num(el); if (s) s.closest('label').hidden = !el.checked; }); f.querySelector('.ec-say').textContent = ''; };
       f.onsubmit = ev => {
@@ -337,12 +343,14 @@
       if (!r.came && r.list) return pick(r, phone);
       if (!r.came) {   // 只留一個人的姓名，報了好幾位：先問到了幾位。again 是他自己報到過了，還有人沒到
         box.innerHTML = `${head(e)}<h2>${r.again ? `您報到過了，還有 ${r.people} 位沒到` : '今天來幾位？'}</h2><p>${r.again ? '現在到了嗎？' : `您報名 ${r.people} 人`}</p><div class="ec-row">${
-          Array.from({ length: r.people + (r.again ? 0 : 1) }, (_, i) => `<button type="button" class="ec-more" data-n="${i + 1}">${i + 1} ${r.again ? '位到了' : '人'}</button>`).join('')}${r.again ? '<button type="button" class="ec-more" data-n="0">還沒到</button>' : ''}</div>`;
+          Array.from({ length: r.people + (r.again ? 0 : 1) }, (_, i) => `<button type="button" class="ec-more" data-n="${i + 1}">${i + 1} ${r.again ? '位到了' : '人'}</button>`).join('')}${r.again ? '<button type="button" class="ec-more" data-n="0">還沒到</button>' : ''}</div>${passes(r)}`;
+        paint();
         box.querySelectorAll('[data-n]').forEach(b => { b.onclick = () => +b.dataset.n ? go(phone, { n: +b.dataset.n }) : form_(''); });
         return;
       }
-      box.innerHTML = `${head(e)}<div class="ec-in"><b>報到完成，請入場</b>${esc(r.name)}，${r.came} 人，${clock(r.came_at)}</div>${r.left ? `<p>還有 ${r.left} 位沒到，到了再掃一次就好。</p>` : ''}<button type="button" class="ec-more">再報到一位</button>`;
+      box.innerHTML = `${head(e)}<div class="ec-in"><b>報到完成${e.gate ? '' : '，請入場'}</b>${esc(r.name)}，${r.came} 人，${clock(r.came_at)}</div>${passes(r)}${r.left ? `<p>還有 ${r.left} 位沒到，到了再掃一次就好。</p>` : ''}<button type="button" class="ec-more">再報到一位</button>`;
       box.querySelector('button').onclick = () => form_('');
+      paint();
     };
     form_('');
   }
@@ -438,7 +446,7 @@
 .ec .ec-mate{display:grid;gap:14px;padding:16px;border-radius:14px;background:var(--ec-soft,#e4f5c4);color:#10201c}.ec .ec-mate>b{font-size:20px}.ec .ec-mate small{color:#33423c}
 .ec-who{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:10px 0;border-top:1px solid #d9e0dc;font-size:20px}.ec-who b{flex:1 1 100%}.ec .ec-who .ec-more{flex:1;margin:0;min-height:54px;width:auto}
 .ec-pass{padding:16px 0 4px;border-top:1px solid #d9e0dc}.ec-pass.ec-solo{padding:0;border:0}.ec-pass>b{display:block;margin-bottom:8px;text-align:center;font-size:22px}.ec .ec-pass .ec-link{display:block;margin:0 auto 18px}
-.ec-in{margin:4px 0 16px;padding:26px 16px;border-radius:14px;background:#0b7a4b;color:#fff;text-align:center;font-size:20px}.ec-in b{display:block;font-size:32px;line-height:1.3}
+.ec-in{margin:4px 0 16px;padding:26px 16px;border-radius:14px;background:#0b7a4b;color:#fff;text-align:center;font-size:20px}.ec-in b{display:block;font-size:32px;line-height:1.3}.ec-gate{margin:0 0 16px;padding:0 16px 2px;border:3px solid #0b7a4b;border-radius:14px;text-align:center;font-size:20px;overflow:hidden}.ec-gate>b{display:block;margin:0 -16px 12px;padding:8px;background:#0b7a4b;color:#fff;font-size:24px}.ec-gate>span{display:block;font-weight:700}
 .ec-qr{display:block;width:min(270px,100%);margin:0 auto 10px;image-rendering:pixelated}.ec .ec-mid{text-align:center}
 .ec .ec-link{padding:0;border:0;background:none;font-weight:700;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
 .ec .ec-tip{padding:14px 16px;border-radius:12px;background:var(--ec-soft,#e4f5c4);color:#10201c}.ec textarea{width:100%;padding:12px 16px;border:1.5px solid #7b8a84;border-radius:12px;background:#fff;color:inherit;font:inherit;font-weight:400}

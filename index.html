@@ -6,6 +6,7 @@
        index.html?t=代碼        來的人自己的入場券
        index.html?s=一串亂碼    給主辦單位、聯絡志工、票務的連結，各自只看得到自己要用的
        index.html?c=一串亂碼    貼在門口，來的人自己報到
+       index.html?g=代碼        入場證，入口的人掃的（進場要再驗一次的活動才有）
        index.html?f=活動代碼    活動回饋的問卷
      資料庫的網址寫在 signup.js 最上面，這個檔不用設定。
      ===================================================================== -->
@@ -196,8 +197,8 @@ const statusList = e => Object.entries(STATUS).filter(([k]) => k !== 'wait' || e
 const STATE = { open: '報名中', full: '已額滿', closed: '停止報名' };
 const RULE = { day: '活動前一天晚上 12 點', start: '活動開始時', hand: '我自己關' };
 const STEP = ['看過網頁', '按下報名', '開始填表', '送出報名', '到場'];
-const PAGE = { link: '分享', list: '名單', tell: '聯絡', door: '報到', back: '回饋', sum: '成果', set: '設定' };   // 每一場活動都是這幾格，照先後順序
-const TEAM = { call: ['tell'], desk: ['door'], team: ['tell', 'door'] };   // 拿連結進來幫忙的人，看得到哪幾格。team 是以前的志工連結，兩格都有
+const PAGE = { link: '分享', list: '名單', tell: '聯絡', door: '報到', gate: '入場', back: '回饋', sum: '成果', set: '設定' };   // 每一場活動都是這幾格，照先後順序
+const TEAM = { call: ['tell'], desk: ['door', 'gate'], team: ['tell', 'door', 'gate'] };   // 拿連結進來幫忙的人，看得到哪幾格。team 是以前的志工連結，兩格都有
 const GIVE = [   // 分享給誰：他是誰、看得到什麼、按鈕（要做什麼、哪一種連結、按鈕上的字）
   ['主辦單位', '看現在的情況。只能看，不能改', [['share', 'num', '只看數字'], ['share', 'list', '看得到名單']]],
   ['單場負責人', '這一場的畫面跟你一樣，什麼都能做', [['share', 'lead', '複製連結']]],
@@ -209,7 +210,9 @@ const GIVE = [   // 分享給誰：他是誰、看得到什麼、按鈕（要做
 ];
 const HOW = {   // 來幫忙的人打開，最上面寫的三步
   call: ['按「傳簡訊」。內容寫好了，按送出就好', '他回覆了，回來按「會來」或「不來」', '一直沒回的，按「打電話」'],
-  desk: ['掃他的 QR Code，或打他的電話末三碼', '按「報到」，請他入場', '沒有報名的，按「現場加一位」']
+  desk: ['掃他的 QR Code，或打他的電話末三碼', '按「報到」，請他入場', '沒有報名的，按「現場加一位」'],
+  desk2: ['掃他的 QR Code，或打他的電話末三碼', '按「報到」，他的手機就會出現入場證', '手機打不開的，按「給他看入場證」，請他拍下來'],   // 進場要再驗一次的活動
+  gate: ['掃他的入場證，或打他的電話末三碼', '綠色可以進去。紅色請看上面寫什麼', '說還沒報到的，請他先回報到處']
 };
 const KIND = { lead: '單場負責人', num: '主辦單位，只看數字', list: '主辦單位，看得到名單', call: '聯絡志工', desk: '票務', team: '志工，聯絡和報到', door: '門口自己報到' };
 const WAYS = [   // 網址要貼在哪裡。流量紀錄就是靠它認出從哪裡來的
@@ -345,11 +348,13 @@ const save = async (id, patch) => {   // 改一筆報名。志工和票務沒有
   if (!r.ok) throw new Error(r.message);
 };
 async function refresh() {   // 自己更新：報到、志工、票務的畫面 15 秒一次，演練 5 秒一次，其他一分鐘一次。正在打字、開著小視窗的時候不打擾
-  const el = document.activeElement, team = S.page === 'team', guest = team || (S.page === 'host' && D.host.ok), wait = me && now() && isTry(now()) ? 4e3 : team || S.page === 'door' ? 13e3 : 55e3;
-  const busy = document.hidden || trial.on || !(me || guest) || !(guest || S.page === 'home' || S.page in PAGE) || S.page === 'set' || $('dialog[open]') || (/INPUT|SELECT|TEXTAREA/.test(el.tagName) && !(el.dataset.in === 'q' && !S.typing));
-  if (busy || Date.now() - (D.at || Date.now()) < wait) return;
+  const team = S.page === 'team', guest = team || (S.page === 'host' && D.host.ok), wait = me && now() && isTry(now()) ? 4e3 : team || ['door', 'gate'].includes(S.page) ? 13e3 : 55e3;
+  const busy = () => { const el = document.activeElement; return document.hidden || trial.on || Date.now() < pressed || !(me || guest) || !(guest || S.page === 'home' || S.page in PAGE) || S.page === 'set' || $('dialog[open]') || (/INPUT|SELECT|TEXTAREA/.test(el.tagName) && !(el.dataset.in === 'q' && !S.typing)); };
+  if (busy() || Date.now() - (D.at || Date.now()) < wait) return;
   const old = new Map(D.events.map(e => [e.code, e.stats.signups]));
   await load();
+  for (let n = 0; busy() && n < 40; n++) await new Promise(ok => setTimeout(ok, 50));
+  if (busy()) return;   // 拿資料的時候，他剛好在按、在打字，就等下一次再換畫面，按下去才不會落空
   const more = sum(real(D.events), e => Math.max(0, e.stats.signups - (old.get(e.code) ?? e.stats.signups)));
   draw();
   if (more && !guest) toast(`剛剛多了 ${more} 筆報名`);
@@ -379,6 +384,7 @@ function signupCols(questions, rows, mine) {   // mine：是你自己的後台�
     { t: '人數', k: 'people', v: r => r.people, c: 'num' },
     ...(has('lead') ? [{ t: '一起報名的人', v: r => names(team.get(r.lead || r.id).filter(x => x !== r)), c: 'long' }] : []),
     ...(has('came') ? [{ t: '來了幾人', v: r => r.came ?? '', c: 'num' }, { t: '報到時間', v: r => r.came_at || '', s: r => r.came_at && at(r.came_at), x: r => r.came_at ? full(r.came_at) : '' }] : []),
+    ...(has('in_at') ? [{ t: '入場時間', v: r => r.in_at || '', s: r => r.in_at && at(r.in_at), x: r => r.in_at ? full(r.in_at) : '' }] : []),
     { t: '備註', k: 'memo', v: r => r.memo, c: 'long' },
     ...all.map(q => ({ t: q, k: '?' + q, v: r => r.answers[q] || '', c: 'long' })),
     ...(has('email') ? [{ t: 'Email', k: 'email', v: r => r.email, c: 'long' }] : []),
@@ -452,14 +458,14 @@ function person(r) {   // 名單的卡片，一個人一張，手機上最好用
 }
 const yes = x => x ? 'true' : 'false';
 const chips = (list, todo, on) => list.map(([k, t, n]) => h`<button class="chip" data-do="${todo}" data-v="${k}" aria-pressed="${yes(on === String(k))}">${t} ${n}</button>`);
-const redo = () => { const k = S.page === 'team' ? S.tab : S.page; $('#sheet').innerHTML = safe(k === 'door' ? doorList() : k === 'tell' ? askList() : sheet()); };   // 只重畫名單，打字才不會中斷
+const redo = () => { const k = S.page === 'team' ? S.tab : S.page; $('#sheet').innerHTML = safe(k === 'door' ? doorList() : k === 'gate' ? gateList() : k === 'tell' ? askList() : sheet()); };   // 只重畫名單，打字才不會中斷
 
 
 /* ========== 4. 畫面 ========== */
 // 常用的小零件
 const ICONS = {
   prev: 'M15 5l-7 7 7 7', phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A15 15 0 013 6a2 2 0 012-2',
-  list: 'M4 6h16M4 12h16M4 18h16', sum: 'M4 20V10M10 20V4M16 20v-7M22 20H2', tell: 'M4 5h16v11H9l-5 4z', door: 'M4 12l5 5L20 6', link: 'M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1', set: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4v6M8 14v6', back: 'M12 20s-7-4.4-7-9.6A3.9 3.9 0 0112 8a3.9 3.9 0 017 2.4c0 5.2-7 9.6-7 9.6z', scan: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16'
+  list: 'M4 6h16M4 12h16M4 18h16', sum: 'M4 20V10M10 20V4M16 20v-7M22 20H2', tell: 'M4 5h16v11H9l-5 4z', door: 'M4 12l5 5L20 6', gate: 'M10 17l5-5-5-5M15 12H3M13 3h7v18h-7', link: 'M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1', set: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4v6M8 14v6', back: 'M12 20s-7-4.4-7-9.6A3.9 3.9 0 0112 8a3.9 3.9 0 017 2.4c0 5.2-7 9.6-7 9.6z', scan: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16'
 };
 const icon = k => h`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]}"/></svg>`;
 const LOGO = h`<svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#e4f5c4"/><path d="M9 17l5 5 10-12" fill="none" stroke="#00463c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -495,7 +501,7 @@ function home() {
   return h`<section class="hero"><div><div><h1>${spanBox(sum(live, e => inSpan(e)) ? `多了 ${sum(live, e => inSpan(e))} 筆報名` : spanDays === '0' ? '還沒有新的報名' : '沒有新的報名')}</h1><p>${live.length} 場活動，一共 ${n('people')} 人報名</p>
       <div class="line">${party && h`<a class="btn lime big" href="#${party.code}/door">今天有活動，開始報到</a>`}${next && h`<a class="btn ${!party && 'lime'} big" href="#${next.code}/tell">${md(next.day)} 還有 ${next.stats.unsure} 人沒回，去聯絡</a>`}${!party && !next && h`<a class="btn lime big" href="#new">新增活動</a>`}</div></div>
       <div class="bars" role="img" aria-label="最近 7 天每天的報名筆數：${days.map(x => x.join(' ')).join('，')}">${days.map(([d, c]) => h`<div><b class="n">${c}</b><i style="height:${Math.round(c / most * 96) + 4}px"></i>${d}</div>`)}</div></div></section>
-    <section class="pad">${!('door_v1' in D.set) && h`<section class="box"><h2>還差一步：資料庫要更新</h2><p>把新的「資料庫.sql」整份貼進 Supabase 的 SQL Editor，按 Run 就好。已經有的名單不會不見。</p></section>`}${old.some(e => (sheeted(e) && e.sheets.some(x => x.rows == null)) || (e.back_from && e.back_from.rows == null) || (sheeted(e) && !webOf(e).at)) && helperNew()}<input class="in tall" type="search" autocomplete="off" aria-label="找人" data-in="find" value="${S.find}" placeholder="找人：打姓名或電話，看他報過哪幾場"><div id="found">${foundList()}</div>
+    <section class="pad">${!('gate_v1' in D.set) && h`<section class="box"><h2>還差一步：資料庫要更新</h2><p>把新的「資料庫.sql」整份貼進 Supabase 的 SQL Editor，按 Run 就好。已經有的名單不會不見。</p></section>`}${old.some(e => (sheeted(e) && e.sheets.some(x => x.rows == null)) || (e.back_from && e.back_from.rows == null) || (sheeted(e) && !webOf(e).at)) && helperNew()}<input class="in tall" type="search" autocomplete="off" aria-label="找人" data-in="find" value="${S.find}" placeholder="找人：打姓名或電話，看他報過哪幾場"><div id="found">${foundList()}</div>
       <div class="cards">${live.map(eventCard)}<a class="more" href="#new">＋ 新增活動</a>${tries.length ? tries.map(e => h`<a class="more try" href="#${e.code}">演練還開著，按這裡繼續</a>`) : h`<button class="more try" data-do="tryNew"><span>先演練一場<small>用假的名單，從報名跑到辦完給你看</small></span></button>`}</div>
       ${seriesList().length > 0 && h`<h2>同一系列加總</h2><div class="chips">${seriesList().map(([t, n]) => h`<a class="chip go" href="#series/${encodeURIComponent(t)}">${t}，${n} 場</a>`)}</div>`}
       ${old.length > 0 && h`<h2>辦完的活動</h2><section class="box"><table class="tbl past"><tbody>${old.slice(0, S.past ? 1e3 : 12).map(pastRow)}</tbody></table>
@@ -550,13 +556,13 @@ const spanBox = after => h`<select class="span" data-ch="span" aria-label="要�
 function numsOf(e) {   // 上面的重點數字，照活動前、當天、辦完換
   const s = e.stats, n = daysTo(e), rate = pct(s.came, s.people) + '%';
   return n < 0 ? (came(e) ? [['報名', s.people, ' 人'], ['來了', s.came, ' 人'], ['出席率', rate, ''], ['現場加入', s.walk, ' 人']] : [['報名', s.people, ' 人'], ['確定會來', s.ok, ' 人'], ['不來了', s.off, ' 人']])
-    : n === 0 ? [['已報到', s.came + s.walk, ' 人'], ['報名', s.people, ' 人'], ['確定會來', s.ok, ' 人'], ['現場加入', s.walk, ' 人']]
+    : n === 0 ? [['已報到', s.came + s.walk, ' 人'], ...(e.gate ? [['已入場', s.inside, ' 人']] : []), ['報名', s.people, ' 人'], ...(e.gate ? [] : [['確定會來', s.ok, ' 人']]), ['現場加入', s.walk, ' 人']]
     : e.confirm && !soon(e) ? [['申請', s.people + s.wait, ' 人'], ['已確認', s.sure, ' 人'], ['還沒確認', s.people - s.sure, ' 人'], ['候補', s.wait, ' 人']]
     : soon(e) ? [['報名', s.people, ' 人'], ['確定會來', s.ok, ' 人'], ['還沒回', s.unsure, ' 人'], e.confirm ? ['候補', s.wait, ' 人'] : ['不來了', s.off, ' 人']]
     : [['報名', s.people, ` 人，${s.signups} 筆`], [spanBox('多了'), inSpan(e), ' 筆'], ...((s.steps[0] && !webOf(e).shared) || !sheeted(e) ? [['看過網頁', s.steps[0], ' 人'], ['報名率', pct(s.steps[3], s.steps[0]) + '%', '']] : [['確定會來', s.ok, ' 人'], ['不來了', s.off, ' 人']])];
 }
 const numbers = list => h`<dl class="nums">${list.map(([t, v, u]) => h`<div><dt>${t}</dt><dd><b class="n">${v}</b><small>${u}</small></dd></div>`)}</dl>`;
-const hasTab = (e, k) => { const n = daysTo(e); return k === 'tell' ? n >= 0 : k === 'back' ? S.page === 'back' || S.tab === 'back' || (n <= 0 && (n > -15 || e.stats.back > 0 || !!e.back_from)) : true; };   // 活動前不用看回饋，辦完不用再聯絡
+const hasTab = (e, k) => { const n = daysTo(e); return k === 'tell' ? n >= 0 : k === 'gate' ? !!e.gate : k === 'back' ? S.page === 'back' || S.tab === 'back' || (n <= 0 && (n > -15 || e.stats.back > 0 || !!e.back_from)) : true; };   // 活動前不用看回饋，辦完不用再聯絡
 function eventPage() {
   const e = now(), s = e.stats, n = daysTo(e);
   return h`<section class="head"><div class="line wide"><div><h1>${e.name}</h1><p>${info(e)}，${left(e)}${me.lead ? '，單場負責人' : e.series && h`，<a href="#series/${encodeURIComponent(e.series)}" style="color:#fff">${e.series}系列</a>`}</p></div>${n >= 0 && stateBox(e)}</div>
@@ -597,6 +603,15 @@ const TAB = {
       ${me && h`<section class="box"><div class="line wide"><h2>已報到 ${s.came + s.walk} 人</h2><span class="dim">報名 ${s.people} 人${s.walk > 0 && `，現場加入 ${s.walk} 人`}</span></div><div class="meter"><i style="width:${Math.min(100, pct(s.came, s.people))}%"></i></div></section>`}
       <div class="line gate-line"><button class="btn go big" data-do="scan">${icon('scan')}掃 QR Code</button><input class="in tall grow" type="search" autocomplete="off" aria-label="找人" data-in="q" value="${S.q}" placeholder="打電話末三碼或姓名"><button class="btn big" data-do="walkin">現場加一位</button></div>
       <div id="sheet">${doorList()}</div>`;
+  },
+
+  /* 入場：報到之後，進場再驗一次。在「設定」打開的活動才有這一格 */
+  gate() {
+    const e = now(), s = e.stats, n = daysTo(e), here = s.came + s.walk;
+    return h`${n > 0 && h`<p class="tip">${week(e.day)}當天才會用到，現在先看看畫面就好。</p>`}
+      ${me && h`<section class="box"><div class="line wide"><h2>已入場 ${s.inside} 人</h2><span class="dim">報到 ${here} 人${here > s.inside && `，還有 ${here - s.inside} 人沒進去`}</span></div><div class="meter"><i style="width:${Math.min(100, pct(s.inside, here))}%"></i></div></section>`}
+      <div class="line gate-line"><button class="btn go big" data-do="scan">${icon('scan')}掃入場證</button><input class="in tall grow" type="search" autocomplete="off" aria-label="找人" data-in="q" value="${S.q}" placeholder="打電話末三碼或姓名"></div>
+      <div id="sheet">${gateList()}</div>`;
   },
 
   /* 成果：報名和實際來的，還有流量 */
@@ -642,7 +657,7 @@ const TAB = {
         ${!sheeted(e) && h`<details><summary>想用自己做的活動網頁</summary><p>把下面這一行放進網頁，報名表就會出現在那裡，報名的人直接進到這裡。交給 Claude 做網頁的時候，一起貼給它就好。</p><span class="addr">${oneLine(e)}</span>
           <div class="line"><button class="btn go" data-do="copy" data-v="${oneLine(e)}">複製這一行</button></div></details>`}</section>`}
       <section class="box"><h2>給一起辦活動的人</h2><p class="dim">他們不用帳號。連結貼給他，密碼用另一則訊息傳，手機打開就能用，而且只看得到自己要用的。</p>
-        <ul class="give">${GIVE.filter(([t], i) => (daysTo(e) >= 0 || i < 2) && !(me.lead && t === KIND.lead)).map(([t, text, go]) => h`<li><div><b>${t}</b><span class="dim">${text}</span></div><div class="line">${go.map(([todo, v, b]) => h`<button class="btn go" data-do="${todo}" data-v="${v}">${b}</button>`)}</div></li>`)}</ul>
+        <ul class="give">${GIVE.filter(([t], i) => (daysTo(e) >= 0 || i < 2) && !(me.lead && t === KIND.lead)).map(([t, text, go]) => h`<li><div><b>${t}</b><span class="dim">${t === KIND.desk && e.gate ? '活動當天報到，進場再驗一次入場證。電話只有末三碼' : text}</span></div><div class="line">${go.map(([todo, v, b]) => h`<button class="btn go" data-do="${todo}" data-v="${v}">${b}</button>`)}</div></li>`)}</ul>
         ${given.length > 0 && h`<details data-keep="given"${S.given && h` open`}><summary>已經給出去的 ${given.length} 個連結</summary><div class="two">${given.map(shareRow)}</div></details>`}</section>`;
   },
 
@@ -977,9 +992,24 @@ function doorList() {
 const late = r => party(r).filter(x => x !== r && x.came == null && inn(x));   // 一起報名、還沒到的人
 function doorCard(r) {
   const n = r.people, rest = late(r), pick = h`<select class="mark n" aria-label="${r.name}實際來幾人" data-ch="came" data-v="${r.id}"><option value="">人數不同</option>${Array.from({ length: Math.max(6, n + 2) }, (_, i) => h`<option value="${i + 1}">${i + 1} 人</option>`)}</select>`;
-  return r.came != null ? h`<li class="box came"><div class="line wide"><b>${r.name}</b><span>${at(r.came_at).split(' ')[1]} 報到，${r.came} 人</span></div>${rest.length > 0 && h`<p>一起報名的${names(rest)}還沒到</p>`}<div class="line">${pick}<button class="btn" data-do="out" data-v="${r.id}">取消報到</button></div></li>`
+  return r.came != null ? h`<li class="box came"><div class="line wide"><b>${r.name}</b><span>${at(r.came_at).split(' ')[1]} 報到，${r.came} 人</span></div>${rest.length > 0 && h`<p>一起報名的${names(rest)}還沒到</p>`}<div class="line">${now().gate && !r.in_at && h`<button class="btn go" data-do="proof" data-v="${r.id}">給他看入場證</button>`}${pick}<button class="btn" data-do="out" data-v="${r.id}">取消報到</button></div></li>`
     : h`<li class="box"><div class="line wide"><b>${r.name}</b><span>${telOf(r) ? h`末三碼 <b class="n">${telOf(r).slice(-3)}</b>` : '沒留電話'}</span></div><p class="dim">${[rest.length ? `和${names(rest)}一起報名` : n + ' 人', STATUS[r.status], r.memo].filter(Boolean).join('，')}</p>
       <div class="line">${rest.length ? h`<button class="btn go big" data-do="together" data-v="${r.id}">${rest.length + 1} 位一起報到</button><button class="btn" data-do="here" data-v="${r.id}">只有這一位</button>` : h`<button class="btn go big" data-do="here" data-v="${r.id}">報到 ${n} 人</button>${pick}`}</div></li>`;
+}
+/* ---- 入場用的零件：報到之後，進場再驗一次 ---- */
+const ready = r => party(r).filter(x => x !== r && x.came != null && !x.in_at);   // 一起報名、報到了還沒進去的人
+function gateList() {
+  const rows = found(), wait = rows.filter(r => r.came != null && !r.in_at).sort((a, b) => b.came_at.localeCompare(a.came_at)), inside = rows.filter(r => r.in_at).sort((a, b) => b.in_at.localeCompare(a.in_at)), yet = S.q ? rows.filter(r => r.came == null) : [];
+  if (!wait.length && !inside.length && !yet.length) return h`<p class="none">${S.q ? '找不到這個人' : '還沒有人報到'}</p>`;
+  return h`${wait.length > 0 && h`<ul class="people">${wait.slice(0, 30).map(gateCard)}</ul>`}${wait.length > 30 && h`<p class="none">還有 ${wait.length - 30} 位，打電話末三碼比較快</p>`}
+    ${yet.length > 0 && h`<ul class="people">${yet.slice(0, 12).map(r => h`<li class="box"><div class="line wide"><b>${r.name}</b><span>${telOf(r) && h`末三碼 <b class="n">${telOf(r).slice(-3)}</b>`}</span></div><p class="say">還沒報到，請他先到報到處</p></li>`)}</ul>`}
+    ${inside.length > 0 && h`<h2 style="margin:24px 0 12px">已經入場的 ${inside.length} 位</h2><ul class="people">${inside.slice(0, S.q ? 30 : 12).map(gateCard)}</ul>`}`;
+}
+function gateCard(r) {
+  const rest = ready(r), clock = t => at(t).split(' ')[1];
+  return r.in_at ? h`<li class="box came"><div class="line wide"><b>${r.name}</b><span>${clock(r.in_at)} 入場，${r.came} 人</span></div><div class="line"><button class="btn" data-do="passOut" data-v="${r.id}">取消入場</button></div></li>`
+    : h`<li class="box"><div class="line wide"><b>${r.name}</b><span>${telOf(r) ? h`末三碼 <b class="n">${telOf(r).slice(-3)}</b>` : '沒留電話'}</span></div><p class="dim">${[`${clock(r.came_at)} 報到`, rest.length ? `和${names(rest)}一起` : r.came + ' 人', r.memo].filter(Boolean).join('，')}</p>
+      <div class="line">${rest.length ? h`<button class="btn go big" data-do="passAll" data-v="${r.id}">${rest.length + 1} 位一起入場</button><button class="btn" data-do="passIn" data-v="${r.id}">只有這一位</button>` : h`<button class="btn go big" data-do="passIn" data-v="${r.id}">入場 ${r.came} 人</button>`}</div></li>`;
 }
 /* ---- 成果用的零件 ---- */
 function result(e) {   // 報名和實際來的
@@ -987,7 +1017,7 @@ function result(e) {   // 報名和實際來的
   const line = (t, a, b) => a > 0 && h`<tr><th scope="row"><b>${t}</b></th><td>${a} 人</td><td>${b} 人</td><td><b class="n">${pct(b, a)}%</b></td></tr>`;
   if (!(s.came + s.walk)) return h`<section class="box"><h2>報名 ${s.people} 人，當天沒有報到紀錄</h2><p>有報到才算得出出席率。現在也可以到「報到」補按。</p></section>`;
   return h`<section class="box"><h2>報名 ${s.people} 人，來了 ${s.came} 人，出席率 ${rate}%</h2><div class="meter"><i style="width:${Math.min(100, rate)}%"></i></div>
-    <p>${[s.walk > 0 && `另外現場加入 ${s.walk} 人，一共到場 ${s.came + s.walk} 人`, avg > 0 && `你其他活動平均出席率是 ${avg}%`, s.off > 0 && `有 ${s.off} 人事先說不能來`].filter(Boolean).map(x => x + '。')}</p>
+    <p>${[s.walk > 0 && `另外現場加入 ${s.walk} 人，一共到場 ${s.came + s.walk} 人`, e.gate && `進場驗過 ${s.inside} 人${s.came + s.walk > s.inside ? `，${s.came + s.walk - s.inside} 人報到了，沒有入場紀錄` : ''}`, avg > 0 && `你其他活動平均出席率是 ${avg}%`, s.off > 0 && `有 ${s.off} 人事先說不能來`].filter(Boolean).map(x => x + '。')}</p>
     <table class="tbl"><thead><tr><th>活動前怎麼回</th><th>報名</th><th>來了</th><th>出席率</th></tr></thead><tbody>${line('確定會來', s.ok, s.ok_came)}${line('沒有回覆', s.unsure, s.unsure_came)}</tbody></table>
     ${rate > 0 && h`<p class="tip">下一場想坐滿 <input class="in" style="width:90px;height:40px;color:var(--ink)" type="number" min="1" aria-label="想坐滿幾人" data-in="seats" value="${S.seats}"> 人，大約要收 <b id="need">${need(s)}</b> 人報名。</p>`}
     <div class="line">${none > 0 && h`<a class="btn" href="#${e.code}/list" data-do="next" data-v="none">看沒來的 ${none} 位</a>`}<a class="btn" href="#${e.code}/list" data-do="next" data-v="came">看有來的</a></div></section>`;
@@ -1041,12 +1071,14 @@ function editor() {
         ${f.confirm ? h`<p>他填完表，兩天內要按一次確認；活動前 ${f.ask_days || 3} 天再問一次，隔天要回。沒回的，位子就給候補。</p><p class="dim">有留 Email 或加 LINE 的會自動問、自動改。只留電話的，由你或志工聯絡，過了期限你按一下才會改。名額可以填座位數的 1.5 倍，例如 40 個座位填 60。</p>` : h`<p class="dim">打開之後，填表只是申請，他回覆確認了才算數。</p>`}</section>`}
       <section class="box"><h2>報名完成後，要請他加 LINE 嗎？</h2>${Object.entries(LINES).filter(([k]) => k !== 'must' || !f.sheets).map(([k, [t, why]]) => h`<label class="tick"><input type="radio" name="line" data-do="lineOf" data-v="${k}"${(f.line || 'maybe') === k && h` checked`}><span>${t}<small class="dim" style="display:block;font-weight:400">${why}</small></span></label>`)}
         ${!me.lead && !D.set.line_id && h`<p class="dim">還沒填官方帳號，所以現在都不會出現。到「系統設定」填好才有用。</p>`}</section>
+      ${gated() && h`<section class="box"><h2>當天怎麼進場？</h2>${[['', '報到就能進去', '一般的茶會、放映會，用這個就好。'], ['1', '報到之後，進場再驗一次', '報到完，他的手機會出現入場證。入口有人掃，一張只能進去一次。收費的活動適合用這個。']].map(([k, t, why]) => h`<label class="tick"><input type="radio" name="gate" data-do="gateOf" data-v="${k}"${!!f.gate === !!k && h` checked`}><span>${t}<small class="dim" style="display:block;font-weight:400">${why}</small></span></label>`)}${f.gate && h`<p class="dim">現場才收錢的，門口自己報到的 QR Code 先不要貼，由票務收完錢再按「報到」。</p>`}</section>`}
       <section class="box"><h2>其他，都可以不填</h2><div class="grid">${!f.sheets && put('max_people', '名額', 'number', '不限')}${put('host', '通知開頭寫誰傳的，例如主辦單位')}${put('contact', '洽詢的人和電話')}${!f.sheets && put('thanks', '報名完成後要說的話')}${put('url', '自己做的活動網頁網址', 'url', '沒有就用現成的報名頁')}</div></section>
       ${!me.lead && h`<section class="box"><h2>名單在 Google 試算表的活動</h2><p class="dim">原本用 GAS 收報名的活動，網頁和試算表都不用改。把試算表打開，切到報名名單那一個分頁，網址整個複製貼在這裡，名單就會自動帶進來。以前辦過的活動也可以這樣留下來，日期選以前的就好。</p>
         <label class="f">試算表的網址<textarea data-f="sheets" style="min-height:92px;font-weight:400" placeholder="沒有就空著。有兩份就分兩行">${f.sheets}</textarea></label></section>`}
       <div class="line save"><button class="btn go big" data-do="saveEvent">${f.old ? '儲存修改' : '建立活動'}</button>${f.old && !me.lead && h`<button class="btn" data-do="clone">複製成新活動</button>${(!now().stats.signups || sheeted(now())) && h`<button class="btn" data-do="dropEvent">刪除</button>`}`}</div></div>
     ${f.sheets ? h`<aside>${f.old && sheetNote(now())}</aside>` : h`<aside><b>報名的人會看到這樣</b><div class="ec" id="preview" inert>${preview()}</div></aside>`}</div>`;
 }
+const gated = () => 'gate_v1' in D.set || (!!now() && 'gate' in now());   // 資料庫更新過，才有「進場再驗一次」可以選
 const preview = () => { const f = S.form; return new Html(EC.head({ ...f, name: f.name || '活動名稱', day: f.day || today(), time: f.start_time, end: f.end_time }) + `<form>${EC.form(f)}<span class="ec-go">送出報名</span></form>`); };
 
 /* ---- 主辦單位看的畫面 ---- */
@@ -1057,7 +1089,7 @@ function hostPage() {
   const s = d.stats, more = { hostDays: '每天人數', hostFrom: '從哪裡來', ...(d.visits.length && { hostLog: '流量紀錄' }) }, tabs = { hostNow: '現在的情況', ...(d.kind === 'list' && { hostList: '報名名單' }), hostDays: '更多數字' };
   const row = (list, on) => h`<div class="chips">${Object.entries(list).map(([k, t]) => h`<button class="chip" data-do="hostTab" data-v="${k}" aria-pressed="${yes(on(k))}">${t}</button>`)}</div>`;
   return h`<div class="host"><section class="head"><div><p>${info(d)}</p><h1>${d.name}，${s.people} 人報名</h1></div>
-      <dl class="nums">${[[spanBox('多了'), inSpan(d, 'p'), ' 人'], ['確定會來', s.ok, ' 人'], ...(s.steps[0] ? [['看過網頁', s.steps[0], ' 人']] : []), ...(s.came + s.walk > 0 ? [['已報到', s.came + s.walk, ' 人']] : [])].map(([t, v, u]) => h`<div><dt>${t}</dt><dd><b class="n">${v}</b><small>${u}</small></dd></div>`)}</dl><span></span></section>
+      <dl class="nums">${[[spanBox('多了'), inSpan(d, 'p'), ' 人'], ['確定會來', s.ok, ' 人'], ...(s.steps[0] ? [['看過網頁', s.steps[0], ' 人']] : []), ...(s.came + s.walk > 0 ? [['已報到', s.came + s.walk, ' 人']] : []), ...(d.gate && s.came + s.walk > 0 ? [['已入場', s.inside, ' 人']] : [])].map(([t, v, u]) => h`<div><dt>${t}</dt><dd><b class="n">${v}</b><small>${u}</small></dd></div>`)}</dl><span></span></section>
     <section class="pad">${row(tabs, k => S.tab === k || (k === 'hostDays' && S.tab in more))}${S.tab in more && row(more, k => S.tab === k)}
       ${S.tab === 'hostNow' ? hostNow(d) : h`<div class="line">${S.tab === 'hostList' && h`<input class="in grow" type="search" aria-label="搜尋" data-in="q" value="${S.q}" placeholder="找姓名或電話">`}<button class="btn go" data-do="excel">下載 Excel</button><span class="dim">${d.kind === 'num' ? '這個連結只有數字，看不到姓名和電話。' : '只能看和下載。' + (d.full_phone ? '' : '電話只顯示末三碼。')}</span></div>
       <div id="sheet">${sheet()}</div>`}</section></div>`;
@@ -1066,16 +1098,18 @@ function hostNow(d) {   // 負責人最想知道的：活動前看有多少人�
   const s = d.stats, n = daysTo(d), here = s.came + s.walk, start = plus(d.day, -d.ask_days), days = tenDays(d), most = Math.max(1, ...days.map(x => x.p));
   return h`<section class="box"><h2>${n > 0 ? `${s.people} 人報名，${s.ok} 人確定會來` : n ? `來了 ${here} 人，出席率 ${pct(s.came, s.people)}%` : `到了 ${here} 人`}</h2>
       ${n > 0 ? answers(s) : h`<div class="meter"><i style="width:${Math.min(100, pct(s.came, s.people))}%"></i></div>`}
-      <p>${n > 0 ? start > today() ? `${week(start)}開始一位一位問會不會來。` : s.unsure ? `還有 ${s.unsure} 人沒回。` : '全部都回覆了。' : `報名 ${s.people} 人，說會來的 ${s.ok} 人${s.walk > 0 ? `，現場加入 ${s.walk} 人` : ''}。`}</p>
+      <p>${n > 0 ? start > today() ? `${week(start)}開始一位一位問會不會來。` : s.unsure ? `還有 ${s.unsure} 人沒回。` : '全部都回覆了。' : `報名 ${s.people} 人，說會來的 ${s.ok} 人${s.walk > 0 ? `，現場加入 ${s.walk} 人` : ''}。${d.gate ? `進場驗過 ${s.inside} 人。` : ''}`}</p>
       <p class="dim">這一頁每分鐘自己更新一次。</p></section>
     <section class="box"><h2>每天多幾個人報名</h2><p class="dim">${span(days)}</p><div class="days">${days.map(x => h`<div><b class="n">${x.p}</b><u style="height:${Math.round(x.p / most * 90) + 3}px;background:var(--leaf)"></u>${+x.d.slice(8)}</div>`)}</div></section>`;
 }
 function teamPage() {   // 來幫忙的人：聯絡志工只有聯絡，票務只有報到，其他都看不到。最上面寫怎麼做
-  const e = now(), s = e.stats, tabs = TEAM[S.kind].filter(k => hasTab(e, k)), wide = { tell: [['還沒問', s.unsure - s.asked], ['等回覆', s.asked], ['確定會來', s.ok], ['不來了', s.off]], door: [['已報到', s.came + s.walk], ['報名', s.people], ['現場加入', s.walk]] }[S.tab];
+  const e = now(), s = e.stats, tabs = TEAM[S.kind].filter(k => hasTab(e, k));
+  if (tabs.length && !tabs.includes(S.tab)) S.tab = tabs[0];   // 設定改了，原來那一格不在了
+  const wide = { tell: [['還沒問', s.unsure - s.asked], ['等回覆', s.asked], ['確定會來', s.ok], ['不來了', s.off]], door: [['已報到', s.came + s.walk], ['報名', s.people], ['現場加入', s.walk]], gate: [['已入場', s.inside], ['已報到', s.came + s.walk]] }[S.tab], how = S.kind !== 'desk' ? HOW[S.kind] : S.tab === 'gate' ? HOW.gate : e.gate ? HOW.desk2 : HOW.desk;
   return h`<div class="host"><section class="head"><div><p>${KIND[S.kind]}</p><h1>${e.name}</h1><p>${info(e)}，${left(e)}</p></div>
       <dl class="nums">${wide.map(([t, v, u = ' 人']) => h`<div><dt>${t}</dt><dd><b class="n">${v}</b><small>${u}</small></dd></div>`)}</dl>
       ${tabs.length < 2 ? h`<span></span>` : h`<nav class="tabs" aria-label="志工">${tabs.map(k => h`<button data-do="hostTab" data-v="${k}"${cur(S.tab === k)}>${icon(k)}${PAGE[k]}${k === 'tell' && s.waiting > 0 && h`<em>${s.waiting}</em>`}</button>`)}</nav>`}</section>
-    <section class="pad event">${HOW[S.kind] && h`<ol class="how">${HOW[S.kind].map(t => h`<li>${t}</li>`)}</ol>`}${TAB[S.tab]()}</section></div>`;
+    <section class="pad event">${how && h`<ol class="how">${how.map(t => h`<li>${t}</li>`)}</ol>`}${TAB[S.tab]()}</section></div>`;
 }
 const loginPage = () => h`<div class="gate"><form data-go="login"><h1>活動報名中心</h1>
   <label class="f">Email<input name="email" type="email" autocomplete="username" required></label><label class="f">密碼<input name="password" type="password" autocomplete="current-password" required></label>
@@ -1110,7 +1144,7 @@ const share = key => D.shares.find(l => l.key === key);
 function recount() {   // 改完名單，上面的數字馬上跟著變
   const s = now().stats, good = D.signups.filter(r => inn(r) && r.source !== '現場'), yes = good.filter(r => r.status === 'ok'), no = good.filter(r => r.status !== 'ok'), came = list => sum(list, r => r.came || 0);
   Object.assign(s, { signups: slips(good), people: people(good), waiting: slips(no), ok: people(yes), unsure: people(no), asked: people(no.filter(r => r.status === 'called')), off: sum(D.signups, r => r.status === 'off' ? r.people : 0),
-    came: came(good), ok_came: came(yes), unsure_came: came(no), walk: came(D.signups.filter(r => r.source === '現場')) });
+    came: came(good), ok_came: came(yes), unsure_came: came(no), walk: came(D.signups.filter(r => r.source === '現場')), inside: came(D.signups.filter(r => r.in_at)) });
 }
 async function change(ids, patch, text) {   // 改一位，或一起報名的好幾位，改完可以復原。每一位要改的不一樣，patch 就寫成 r => ({...})
   const rows = [ids].flat().map(row), next = rows.map(r => typeof patch === 'function' ? patch(r) : patch), before = rows.map((r, i) => Object.fromEntries(Object.keys(next[i]).map(k => [k, r[k]])));
@@ -1129,7 +1163,12 @@ const told = (v, by, status, more) => {   // 記下傳過簡訊、打過電話�
   const g = open_(row(v));
   return change(g.map(r => r.id), r => ({ ...more, told: { ...r.told, ...(dupOf(r) && { ask: { by, at: new Date().toISOString() } }), [kindOf(now(), r)]: { by, at: new Date().toISOString() } }, status: status || (r.status === 'new' ? 'called' : r.status) }), `${names(g)}：${status ? STATUS[status] : by === '電話' ? '沒接到，晚點再打' : '傳過了，等他回覆'}`);
 };
-const enter = (list, n) => change(list.map(r => r.id), r => ({ came: n || r.people, came_at: new Date().toISOString(), status: inn(r) ? r.status : 'ok' }), `${names(list)}，${n || people(list)} 人，請入場`);
+const enter = (list, n) => change(list.map(r => r.id), r => ({ came: n || r.people, came_at: new Date().toISOString(), status: inn(r) ? r.status : 'ok' }), `${names(list)}，${n || people(list)} 人，${okText()}`);
+const okText = () => now().gate ? '報到好了' : '請入場';   // 進場還要再驗一次的活動，報到完還不能直接進去
+async function goIn(list) {   // 入場。已經進去過的、還沒報到的，資料庫會擋下來
+  S.q = '';
+  try { await change(list.map(r => r.id), () => ({ in_at: new Date().toISOString() }), `${names(list)}，${sum(list, r => r.came)} 人，請進`); } catch (e) { await load(); draw(); throw e; }
+}
 async function arrive(list, n) {   // 報到。list 是一位或好幾位，n 是人數跟報名的不一樣
   S.q = '';
   await enter(list, n);
@@ -1166,6 +1205,7 @@ const ACT = {   // 按鈕：data-do="名字" data-v="資料"
   hostTab(v) { Object.assign(S, { tab: v, sort: -1, q: '', only: 'all' }); draw(); },
   goto(v) { location.hash = `${S.ev}/${v}`; },
   flag(v, el) { S.form[v] = el.checked; if (v === 'confirm' && !el.checked && S.form.line === 'must') S.form.line = 'maybe'; S.dirty = true; draw(); },
+  gateOf(v) { S.form.gate = !!v; S.dirty = true; draw(); },
   lineOf(v) { S.form.line = v; if (v === 'must' && !S.form.confirm) { S.form.confirm = true; toast('「先確認才算報名」也一起打開了'); } S.dirty = true; draw(); },
 
   // 回饋、系列
@@ -1238,22 +1278,29 @@ const ACT = {   // 按鈕：data-do="名字" data-v="資料"
   // 報到
   here: v => arrive([row(v)]),
   together: v => arrive([row(v), ...late(row(v))]),
-  out: v => change(v, { came: null, came_at: null }, `${row(v).name}：取消報到了`),
+  out: v => change(v, { came: null, came_at: null, ...(now().gate && { in_at: null }) }, `${row(v).name}：取消報到了`),
+  passIn: v => goIn([row(v)]),
+  passAll: v => goIn([row(v), ...ready(row(v))]),
+  passOut: v => change(v, { in_at: null }, `${row(v).name}：取消入場了`),
+  async proof(v) {   // 沒帶手機、打不開入場券的人：請他拍下來，或用同行的人的手機拍
+    const r = row(v), pic = await EC.qr(`${here}?g=${r.key.slice(0, 8)}`);
+    await ask(h`<h2>${r.name}的入場證，${r.came} 人</h2><img src="${pic.toDataURL()}" alt="入場證的 QR Code" style="display:block;width:240px;margin:12px auto"><p>請他用手機拍下來，進場時給人掃。沒有手機的，請他在入口報電話末三碼或姓名。</p>`, ['好']);
+  },
   walkin() {
     box.innerHTML = safe(h`<div class="ask"><h2>現場加一位</h2><form data-go="walkin" style="display:grid;gap:14px"><label class="f">姓名<input name="name" autocomplete="off"></label><label class="f">電話（可以不填）<input name="phone" type="tel" inputmode="tel"></label>
       <label class="f">幾個人<input name="came" type="number" min="1" value="1"></label><p class="say" role="status"></p><div class="line"><button class="btn go big">報到</button><button type="button" class="btn" data-do="close">關閉</button></div></form></div>`);
     box.showModal();
   },
   async scan() {   // 打開相機掃入場券，一個接一個，不用一直按
-    box.innerHTML = safe(h`<div class="scan"><video playsinline muted></video><p>把入場券的 QR Code 對準畫面</p><button class="btn go big" id="also" hidden></button><button class="btn" data-do="close">關閉</button></div>`);
+    box.innerHTML = safe(h`<div class="scan"><video playsinline muted></video><p>${(S.page === 'team' ? S.tab : S.page) === 'gate' ? '把入場證的 QR Code 對準畫面' : '把入場券的 QR Code 對準畫面'}</p><button class="btn go big" id="also" hidden></button><button class="btn" data-do="close">關閉</button></div>`);
     box.showModal();
-    const video = $('video', box), msg = $('p', box), also = $('#also', box), show = (text, c, rest = []) => {   // rest：一起報名、還沒到的人，按一下就一起報到
-      msg.textContent = text; msg.className = c; also.hidden = !rest.length; also.textContent = `${names(rest)}也到了`;
-      also.onclick = () => run(also, async () => { await enter(rest); show(`${names(rest)}，請入場`, 'yes'); });
+    const gate = (S.page === 'team' ? S.tab : S.page) === 'gate', clock = t => at(t).split(' ')[1], video = $('video', box), msg = $('p', box), also = $('#also', box), show = (text, c, rest = []) => {   // rest：一起報名、還沒到的人，按一下就一起報到
+      msg.textContent = text; msg.className = c; also.hidden = !rest.length; also.textContent = `${names(rest)}${gate ? '也一起進去' : '也到了'}`;
+      also.onclick = () => run(also, async () => { await (gate ? goIn(rest) : enter(rest)); show(`${names(rest)}，${gate ? '請進' : okText()}`, 'yes'); });
     };
     let cam;
     try { [cam] = await Promise.all([navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }), EC.tool('jsqr@1.4.0/dist/jsQR.js', 'sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx')]); }
-    catch { return show('相機打不開。請用電話末三碼報到', 'no'); }
+    catch { return show('相機打不開。請打電話末三碼找他', 'no'); }
     video.srcObject = cam; await video.play();
     const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
     let last = '', until = 0;
@@ -1261,13 +1308,15 @@ const ACT = {   // 按鈕：data-do="名字" data-v="資料"
       await new Promise(ok => setTimeout(ok, 120));
       if (!video.videoWidth) continue;
       c.width = 480; c.height = Math.round(480 * video.videoHeight / video.videoWidth); g.drawImage(video, 0, 0, c.width, c.height);
-      const hit = window.jsQR(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height), key = hit && (/[?&]t=([0-9a-f]{12})/.exec(hit.data) || [])[1];
+      const hit = window.jsQR(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height), key = hit && (/[?&](?:t=([0-9a-f]{12})|g=([0-9a-f]{8}))/.exec(hit.data) || []).slice(1).find(Boolean), find = () => key && D.signups.find(x => key.startsWith(x.key) || x.key.startsWith(key));   // t 是入場券，g 是入場證
       if (!hit || (hit.data === last && Date.now() < until)) continue;
       last = hit.data; until = Date.now() + 4000;
-      const r = key && D.signups.find(x => key.startsWith(x.key));
-      if (!r) show('不是這一場的入場券', 'no');
-      else if (r.came != null) show(`${r.name}，${at(r.came_at).split(' ')[1]} 已經報到過了`, 'no');
-      else { try { await enter([r]); show(`${r.name}，${r.people} 人，請入場`, 'yes', late(r)); if (navigator.vibrate) navigator.vibrate(120); } catch (e) { show(e.message, 'no'); } }
+      let r = find();
+      if (gate && key && (!r || r.came == null)) { await load().catch(() => {}); r = find(); }   // 可能剛剛才報到，先重新拿一次名單
+      if (!r) show(`不是這一場的入場${gate ? '證' : '券'}`, 'no');
+      else if (gate && r.came == null) show(`${r.name}，還沒報到，請先到報到處`, 'no');
+      else if (gate ? r.in_at : r.came != null) show(`${r.name}，${clock(gate ? r.in_at : r.came_at)} 已經${gate ? '入場' : '報到'}過了`, 'no');
+      else { try { const more = gate ? ready(r) : late(r); await (gate ? goIn([r]) : enter([r])); show(`${r.name}，${gate ? r.came : r.people} 人，${gate ? '請進' : okText()}`, 'yes', more); if (navigator.vibrate) navigator.vibrate(120); } catch (e) { show(e.message, 'no'); } }
     }
     cam.getTracks().forEach(t => t.stop());
   },
@@ -1346,6 +1395,7 @@ const ACT = {   // 按鈕：data-do="名字" data-v="資料"
     data.sheets = sheets.map(url => (f.old && now().sheets.find(x => x.url === url)) || { url });
     ['name', 'place', 'day', 'start_time', 'close_rule', 'contact', 'host', 'thanks', 'url', 'questions', 'series', 'confirm'].forEach(k => { data[k] = f[k]; });
     if (me.lead || 'line_v1' in D.set) data.line = sheets.length && f.line === 'must' ? 'maybe' : f.line || 'maybe';
+    if (gated()) data.gate = !!f.gate;
     data.series = data.series.trim(); data.start_time ||= '14:00'; data.end_time = f.end_time || null; data.max_people = +f.max_people || null; data.max_party = +f.max_party || 2;
     if (f.old) { await db('PATCH', 'events?code=eq.' + f.code, data); if (f.confirm) await db('POST', 'rpc/tidy', { ev: f.code }); S.dirty = false; await load(); S.form = formOf(now()); draw(); return toast(sheeted(now()) ? '存好了' : '存好了，報名網頁已經跟著變'); }
     // 活動代碼自動取：月日加年份，例如 0313-27；同一天有兩場就再加 b、c
@@ -1362,7 +1412,7 @@ const ACT = {   // 按鈕：data-do="名字" data-v="資料"
     const e = list[await ask(h`<h2>要演練哪一場？</h2><p>會複製一份，用假的名單從報名跑到辦完。真的那一場不會動到，也不會真的寄信、傳簡訊、打電話。</p>`, [...list.map(e => `${md(e.day)} ${e.name}`), '先不要'])];
     if (!e) return;
     const tell = tellAgain(e.tell, false), code = 'try-' + e.code;
-    await db('POST', 'events', { code, name: '【演練】' + e.name, place: e.place, day: plus(today(), e.ask_days + 2), start_time: e.start_time, end_time: e.end_time, contact: e.contact, host: e.host || '', thanks: e.thanks || '', questions: askAll(e), max_party: Math.min(4, Math.max(2, e.max_party)), ask_days: e.ask_days, ...(e.line && { line: e.line }),
+    await db('POST', 'events', { code, name: '【演練】' + e.name, place: e.place, day: plus(today(), e.ask_days + 2), start_time: e.start_time, end_time: e.end_time, contact: e.contact, host: e.host || '', thanks: e.thanks || '', questions: askAll(e), max_party: Math.min(4, Math.max(2, e.max_party)), ask_days: e.ask_days, ...(e.line && { line: e.line }), ...(gated() && { gate: !!e.gate }),
       back: (e.back || []).length ? e.back : BACK, tell: { ...tell, thanks: { ...tell.thanks, auto: true }, try: { step: 0, from: e.code } } });
     await tryStep(code, 0);
   },
@@ -1680,9 +1730,18 @@ const TRYING = [   // 每一步做什麼。said 是跑完要說的話，test 是
     });
     const late = sum(todo.flatMap(x => x.come), r => ['new', 'called'].includes(r.status) ? r.people : 0), had = e.stats.walk, walk = had ? [] : [1, 2, 1, 1, 2];
     await each(walk, '沒有報名，現場加入', n => hit('team', { link: desk, pass: '', who: null, patch: { name: fakeName(), phone: '', came: n } }));
+    let pass = '', checks = () => [];
+    if (e.gate) {   // 進場再驗一次的活動：報到好的人，到入口再掃一次入場證。最後 3 位留給你自己按
+      await trial.look; await load();
+      const at_ = () => ({ in_at: new Date().toISOString() }), go = D.signups.filter(r => r.came != null && !r.in_at && (isFake(r) || r.source === '現場')).slice(0, -3), past = sum(D.signups, r => r.in_at ? r.came : 0);
+      await each(go, '到入口，掃入場證', r => hit('team', { link: desk, pass: '', who: r.id, patch: at_() }));
+      const twice = go[0] && await hit('team', { link: desk, pass: '', who: go[0].id, patch: at_() }), nope = D.signups.find(r => r.came == null && isFake(r)), early = nope && await hit('team', { link: desk, pass: '', who: nope.id, patch: at_() });
+      pass = `到入口再掃一次入場證，進去了 ${past + sum(go, r => r.came)} 人。同一張掃第二次、還沒報到就想進去的，都擋下來了。最後 3 位留給你自己按。`;
+      checks = s => [['已入場', past + sum(go, r => r.came), s.inside], ['同一張入場證，第二次擋下來', false, !!(twice && twice.ok)], ['還沒報到的，不能進去', false, !!(early && early.ok)]];
+    }
     const is = r => want.get(r.id) ?? r.came, mine = () => D.signups.filter(r => r.source !== '現場');
-    return { said: s => `${before ? `前面已經到了 ${before} 人。` : ''}票務掃了 ${by.掃} 人的 QR Code，${by.找} 人報電話末三碼，${by.門} 人自己掃門口的 QR Code。沒有報名的，現場加了 ${s.walk} 人。一共到了 ${s.came + s.walk} 人，其中 ${late} 人活動前一直沒回${sorry ? '，1 人本來說不來' : ''}，照樣報到。`, self: { ...(keep && { tel: telOf(keep.g[0]), n: keep.g.length }), ...(one && { key: one.g[0].key }) },
-      test: s => [['報名的人到了', sum(mine(), r => is(r) || 0), s.came], ['現場加入', had + sum(walk, n => n), s.walk], ['報到不對的人', 0, mine().filter(r => r.came !== is(r)).length], ['到了卻還寫「不來了」的人', 0, D.signups.filter(r => r.came != null && !inn(r)).length]] };
+    return { said: s => `${before ? `前面已經到了 ${before} 人。` : ''}票務掃了 ${by.掃} 人的 QR Code，${by.找} 人報電話末三碼，${by.門} 人自己掃門口的 QR Code。沒有報名的，現場加了 ${s.walk} 人。一共到了 ${s.came + s.walk} 人，其中 ${late} 人活動前一直沒回${sorry ? '，1 人本來說不來' : ''}，照樣報到。${pass}`, self: { ...(keep && { tel: telOf(keep.g[0]), n: keep.g.length }), ...(one && { key: one.g[0].key }) },
+      test: s => [['報名的人到了', sum(mine(), r => is(r) || 0), s.came], ['現場加入', had + sum(walk, n => n), s.walk], ['報到不對的人', 0, mine().filter(r => r.came !== is(r)).length], ['到了卻還寫「不來了」的人', 0, D.signups.filter(r => r.came != null && !inn(r)).length], ...checks(s)] };
   },
   async e => {   // 活動隔天：大約一半的人填問卷
     const had = e.stats.back, came = e.stats.came, roles = [...new Set(e.back.map(q => q.who || ''))], list = Array.from({ length: had ? 0 : Math.round(D.signups.filter(r => r.came != null).length * .45) });
@@ -1720,7 +1779,7 @@ function tryBar(e) {   // 演練的那一條：現在假設是哪一天、剛剛
       : trial.bad || !t.step ? h`<h2>做到一半停住了${trial.bad && `：${trial.bad}`}</h2><div class="line"><button class="btn go big" data-do="tryNext">再試一次</button></div>`
       : h`<div><h2>${n > 0 ? `假設現在是活動前 ${n} 天` : n ? '假設活動已經辦完了' : '假設今天就是活動當天'}</h2><p style="font-size:18px">${t.said}</p>${t.bad.length ? h`<p class="say">有 ${t.bad.length} 個地方不對，請拍下來給 Claude 看：${t.bad.join('；')}</p>` : h`<p class="dim">對過 ${t.test} 個數字，都正確。</p>`}</div>
         <div class="line">${next && h`<button class="btn go big" data-do="tryNext">${next.go}</button>`}${see}</div>
-        ${t.step === 1 && h`<p class="dim">想試真的簡訊、LINE、Email：先按「分享」，用你的手機掃 QR Code 報名一筆。後面的演練不會動到你那一筆，留給你自己按。</p>`}${t.step === 3 && h`<div class="self"><b>想自己試試看</b><ul>${t.self && t.self.tel && h`<li>門口報到：按「門口自己報到」，電話填 <b class="n">${tel(t.self.tel)}</b>，${'door_v1' in D.set ? '選名字，按確定' : `按 ${t.self.n} 人`}。這一家 ${t.self.n} 個人還沒報到。</li>`}<li class="pc">掃 QR Code：<button class="btn" data-do="tryScan">用手機打開票務的畫面</button>，再按上面的「來賓的入場券」，用手機掃電腦上的 QR Code。</li></ul></div>`}${!next && h`<p class="dim">上面每一格都可以按進去看。看完按「刪掉演練」，假的名單會全部清掉。</p>`}`}</section>`;
+        ${t.step === 1 && h`<p class="dim">想試真的簡訊、LINE、Email：先按「分享」，用你的手機掃 QR Code 報名一筆。後面的演練不會動到你那一筆，留給你自己按。</p>`}${t.step === 3 && h`<div class="self"><b>想自己試試看</b><ul>${t.self && t.self.tel && h`<li>門口報到：按「門口自己報到」，電話填 <b class="n">${tel(t.self.tel)}</b>，${'door_v1' in D.set ? '選名字，按確定' : `按 ${t.self.n} 人`}。這一家 ${t.self.n} 個人還沒報到。</li>`}<li class="pc">掃 QR Code：<button class="btn" data-do="tryScan">用手機打開票務的畫面</button>，再按上面的「來賓的入場券」，用手機掃電腦上的 QR Code。</li>${e.gate && h`<li>入場：按上面的「入場」那一格，或在手機票務的畫面切到「入場」，再掃一次同一張。</li>`}</ul></div>`}${!next && h`<p class="dim">上面每一格都可以按進去看。看完按「刪掉演練」，假的名單會全部清掉。</p>`}`}</section>`;
 }
 document.addEventListener('click', ev => {   // 演練的電話是假的，按了不會真的撥出去、傳出去
   const a = ev.target.closest('a[href^="tel:0900000"],a[href^="sms:0900000"],a[href^="tel:060000"]');
@@ -1744,6 +1803,7 @@ async function route() {   // 網址 # 後面寫的是哪一場、哪一格，�
   await load();
   if (S.ev && !now()) { S.ev = ''; S.page = 'home'; }   // 活動不在了
   if (!S.page) S.page = daysTo(now()) < 0 ? (came(now()) ? 'sum' : 'list') : daysTo(now()) ? (now().stats.signups ? 'list' : 'link') : 'door';   // 沒說要看哪一格，就看現在最需要的：當天看報到，辦完看成果
+  if (S.page === 'gate' && !now().gate) S.page = 'door';   // 這一場不用再驗一次
   if (S.page === 'new') { S.form = blank(); EC.style(); if (S.like) { ACT.like(S.like); S.like = ''; return; } }
   if (S.page === 'set') { S.form = formOf(now()); EC.style(); }
   draw();
@@ -1759,6 +1819,8 @@ function openPage(url) {   // 看網址 ? 後面帶什麼，決定打開哪一�
   } else if (url.get('t') || url.get('c')) {   // ?t=代碼：入場券。?c=代碼：門口自己報到
     $('#app').innerHTML = '<div class="gate light"><main></main></div>';
     if (url.get('t')) EC.ticket($('main'), url.get('t')); else EC.door($('main'), url.get('c'));
+  } else if (url.get('g')) {      // ?g=代碼：入場證，給入口的人掃的，自己打開沒有用
+    $('#app').innerHTML = '<div class="gate light"><main><p class="ec-note">這是入場證。進場時，給入口的工作人員掃一下就好。</p></main></div>'; EC.style();
   } else if (url.get('f')) {      // ?f=活動代碼：活動回饋的問卷
     $('#app').innerHTML = '<div class="gate light"><main></main></div>';
     EC.survey($('main'), url.get('f'));
@@ -1780,6 +1842,9 @@ async function openShare(pass) {
 }
 addEventListener('hashchange', start);
 addEventListener('beforeunload', ev => { if (S.dirty || trial.on) ev.preventDefault(); });   // 填到一半、演練跑到一半關掉網頁，瀏覽器會先問
+let pressed = 0;   // 手指正按著，放開之後再等 0.3 秒
+addEventListener('pointerdown', () => { pressed = Infinity; }, true);
+['pointerup', 'pointercancel', 'blur'].forEach(k => addEventListener(k, ev => { if (k !== 'blur' || ev.target === window) pressed = Date.now() + 300; }, true));
 const quiet = () => refresh().catch(() => {});   // 自動更新失敗就算了，下一分鐘再試
 setInterval(quiet, 5e3);
 document.addEventListener('visibilitychange', quiet);
