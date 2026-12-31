@@ -8,6 +8,8 @@
    網頁上的報名按鈕  <a href="#signup">我要報名</a>（按了會到報名表，額滿時字會自動改）
    配合網頁換顏色    在網頁的 CSS 寫 :root{--ec-main:#b0562f; --ec-soft:#fff1e8}
    報名之後的入場券、門口自己報到，也在這個檔的後半段
+   報名表在別的網頁（名單在 Google 試算表的活動），報名完成後要請他加 LINE 收入場券：
+     EventCenter.line(放的地方, { event: '0109-27', id: 他的報名編號 })
    自己測試          網址後面加 ?preview=1，不會留下任何紀錄
    ===================================================================== */
 (() => {
@@ -19,7 +21,7 @@
   // ↑↑↑ 以下不用改 ↑↑↑
 
   const tag = document.currentScript;
-  const EC = window.EventCenter = { url: DB_URL, key: DB_KEY, site: new URL('.', tag.src).href, send, call, mount, ticket, door, survey, head, form, mates, read, style, tool, qr };
+  const EC = window.EventCenter = { url: DB_URL, key: DB_KEY, site: new URL('.', tag.src).href, send, call, mount, ticket, door, survey, line: lineBox, info, head, form, mates, read, style, tool, qr };
   const query = new URLSearchParams(location.search);
   const preview = query.has('preview');
 
@@ -40,6 +42,7 @@
   const clock = t => tw(t).slice(11, 16);                             // → 13:42
   const dash = p => /^09\d{8}$/.test(p) ? `${p.slice(0, 4)}-${p.slice(4, 7)}-${p.slice(7)}` : p;
   const digits = t => String(t || '').normalize('NFKC').replace(/\D/g, '');
+  const PC = !/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) && !(/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);   // 電腦
   const helper = who => who ? `<p class="ec-note">有問題請找：${esc(who).replace(/0[\d-]{8,12}/g, n => `<a href="tel:${digits(n)}">${n}</a>`)}</p>` : '';   // 洽詢的電話，按了就能打
 
 
@@ -145,7 +148,7 @@
     box.innerHTML = '<p class="ec-note">正在打開報名表…</p>';
     const list = await tryCall('event_info', { codes });
     const contact = (list && list.length && list[0].contact) || opt.contact || '';
-    const help = helper(contact);
+    const help = helper(contact), calm = list && list.length && safe(list[0]) ? `<p class="ec-note">${esc(safe(list[0]))}</p>` : '';
     if (!list || !list.length) {
       box.innerHTML = `<p class="ec-note">${list ? '找不到這場活動。' : '報名系統暫時連不上，請過幾分鐘再打開一次。'}</p>${help}`;
       return;
@@ -185,7 +188,7 @@
           <label class="ec-agree"><input type="checkbox" name="agree"><span>同意主辦單位用這些資料聯絡我</span></label>
           <button class="ec-go">${now.confirm && now.waiting ? '排候補' : '送出報名'}</button><p class="ec-say" role="status"></p></form>`
         : `<p class="ec-stop">${word[now.state]}</p><p class="ec-note">謝謝你的關心，這一場${now.state === 'full' ? '已經滿了' : '已經停止報名'}。</p>`}
-        ${help}`;
+        ${help}${now.state === 'open' ? calm : ''}`;
       const f = box.querySelector('form');
       if (list.length > 1) box.querySelectorAll('[name="ec-event"]').forEach(r => { r.onchange = () => { now = list.find(e => e.code === r.value); draw(); }; });
       if (!f) return;
@@ -223,6 +226,38 @@
   }
 
 
+  /* ---------- 請他加 LINE：先說有什麼好處，再寫清楚我們是誰、不會要錢，不加也可以 ---------- */
+  const safe = e => e.safe ?? '我們不會在電話或 LINE 裡要您匯款，也不會問密碼或銀行資料。';   // 平常照後台「系統設定」寫的，資料庫還是舊版才用這一句
+  function addLine(e, key, button, more = {}) {   // key：入場券的代碼。按了會打開官方帳號，那句話先幫他寫好
+    const url = `https://line.me/R/oaMessage/${encodeURIComponent(e.line)}/?${encodeURIComponent('我要收提醒 ' + key + (PC ? '' : '（這是我的報名代碼）'))}`, end = '把寫好的那句話傳出去，就好了。';
+    const say = [e.line_name && '帳號：' + e.line_name, safe(e), more.free && '不加也可以，我們會打電話或傳簡訊給您'].filter(Boolean);
+    return `<div class="ec-line">${more.title ? `<p class="ec-big">${more.title}</p><p>${more.why}</p>` : ''}${PC ? `<img class="ec-qr" data-url="${esc(url)}" alt="${button}的 QR Code" hidden><p class="ec-mid"><b>${button}</b><br>用手機掃一下會打開 LINE，${end}</p>`
+      : `<a class="ec-go" target="_blank" rel="noopener" href="${esc(url)}">${button}</a><p class="ec-mid">LINE 打開後，${end}</p>`}
+      <ul>${say.map(t => `<li>${esc(t.replace(/。$/, ''))}</li>`).join('')}</ul></div>`;
+  }
+  function lineReady(box) {   // 電腦打不開 LINE，畫 QR Code 給手機掃。預覽的時候沒有真的入場券，先不要連出去
+    const trial = '這是預覽，要真的報名一筆才試得到';
+    box.querySelectorAll('.ec-line [data-url]').forEach(img => preview ? img.replaceWith(trial) : qr(img.dataset.url).then(c => { img.src = c.toDataURL(); img.hidden = false; }).catch(() => { img.replaceWith('QR Code 出不來，請用手機打開這一頁'); }));
+    if (preview) box.querySelectorAll('.ec-line a').forEach(x => { x.onclick = ev => { ev.preventDefault(); x.nextElementSibling.textContent = trial; }; });
+  }
+  const TICKET = { title: '入場券和提醒，直接傳到您的 LINE', why: '當天打開 LINE 就有，不用找。', free: true };
+
+  // 在原本的活動網頁報名完，馬上可以加 LINE。名單進了試算表，小幫手就把入場券傳給他。這一場沒有開 LINE，就什麼都不出現
+  const infos = {};
+  function info(code) { return infos[code] ||= tryCall('event_info', { codes: code }).then(x => (x || [])[0] || null); }   // 可以先叫一次，等一下就不用等
+  async function lineBox(box, { event, id }) {
+    const e = await info(event);
+    if (!e || !e.claim || !e.line || !id || !window.crypto || !crypto.subtle) return false;
+    const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id)));
+    const key = 'fff' + Array.from(sum, x => x.toString(16).padStart(2, '0')).join('').slice(0, 9);   // 網頁不知道入場券的代碼，用報名編號算一個。資料庫用同一種算法，就找得到是哪一位
+    style();
+    box.className = 'ec ec-only';
+    box.innerHTML = addLine(e, key, '加 LINE，收入場券', TICKET);
+    lineReady(box);
+    return true;
+  }
+
+
   /* ---------- 入場券：報名完成的畫面，和 ?t=代碼 打開的那一頁 ---------- */
   async function ticket(box, key) {
     style();
@@ -239,10 +274,9 @@
     const names = all.map(x => x.name).join('、'), now_ = x => [x.me, ...(x.mates || [])].map(p => (p.came || 0) + (p.in_at || '')).join(), here = x => [x.me, ...(x.mates || [])].filter(p => p.came).length, count = all.reduce((n, x) => n + x.people, 0);
     const some = !many && me.max > 1;   // some：報了好幾個人，但是只留一個人的姓名
     const wait = all.filter(x => !x.came && !['ok', 'off'].includes(x.status)), asking = me.ask && !fresh && !me.over && (wait.length > 0 || (some && more.split && !me.came)), gone = all.every(x => x.status === 'off' && !x.came);
-    const first = e.confirm && !me.sure && !me.came && !me.over && !gone, queue = first && me.status === 'wait', by = me.due ? `請在 ${week(me.due)}晚上 8 點前` : '請盡快';   // first：還沒確認過，還不算報名完成。queue：在排候補
+    const first = e.confirm && !me.sure && !me.came && !me.over && !gone, queue = first && me.status === 'wait', by = me.due ? `請在 ${week(me.due)}晚上 8 點前` : '請盡快', press = PC ? '用手機掃下面的 QR Code，' : '按下面的按鈕，';   // first：還沒確認過，還不算報名完成。queue：在排候補
     const line = text => 'https://line.me/R/share?text=' + encodeURIComponent(text), mine = x => line(`${!many ? '我' : x === me ? names : x.name}的入場券\n${e.name}\n${when(e)}\n${e.place}\n${link(x)}`);
     const a = (t, href, look) => `<a class="${look || 'ec-more'}" target="_blank" rel="noopener" href="${esc(href)}">${t}</a>`;
-    const lineOf = x => `https://line.me/R/oaMessage/${encodeURIComponent(e.line)}/?${encodeURIComponent('我要收提醒 ' + x.key)}`;
     const b = (t, reply, look, x, num) => `<button type="button" class="${look || 'ec-more'}" data-reply="${reply}"${x ? ` data-who="${esc(x.key)}"` : ''}${num ? ` data-num="${num}"` : ''}>${t}</button>`;
     const code = x => `<img class="ec-qr" data-key="${esc(x.key)}" alt="${esc(x.name)}的入場 QR Code" hidden>`;
     const one = x => {   // 一個人一張：到了、不能來、還沒回答，或是入場 QR Code。進場要再驗一次的活動，報到完變成入場證
@@ -258,16 +292,16 @@
     const part = me.over && !here(r) ? '<p class="ec-big">活動已經結束，謝謝您。</p>'
       : gone ? `<p class="ec-big">收到，謝謝您告訴我們。</p><p>希望下次有機會見到您。</p>${b(many ? '我們還是會到' : '我還是會到', 'ok')}`
       : queue ? me.miss ? `<h2>還想來嗎？</h2><p>沒有收到您的回覆，位子先讓給候補的人了。還有位子的話，按一下就排進去。</p>${b('我想來', 'ok', 'ec-go')}${b('不用了', 'off')}`
-        : `<p>現在是<b>候補第 ${me.place} 位</b>，有位子會馬上通知您。</p>${e.line ? a('加 LINE，有位子馬上通知', lineOf(me), 'ec-go') : ''}${fresh ? '' : b('不用排了', 'off')}`
-      : first && fresh && e.line && e.must && !me.noline ? `<p>先幫您記下來了。${by}按下面的按鈕，加 LINE 之後把那一句傳出去，<b>報名才算完成</b>。</p>${a('加 LINE，完成報名', lineOf(me), 'ec-go')}${b('我沒有 LINE', 'noline')}`
+        : `<p>現在是<b>候補第 ${me.place} 位</b>，有位子會馬上通知您。</p>${me.on_line ? '<p>有位子會傳到您的 LINE。</p>' : e.line ? addLine(e, me.key, '加 LINE，有位子馬上通知', { free: true }) : ''}${fresh ? '' : b('不用排了', 'off')}`
+      : first && fresh && e.line && e.must && !me.noline ? `<p>先幫您記下來了。${by}${press}加 LINE，<b>報名才算完成</b>。</p>${addLine(e, me.key, '加 LINE，完成報名')}${b('我沒有 LINE', 'noline')}`
       : first && fresh && me.noline ? `<p>沒關係，${more.mail ? `我們會寄一封信給您，${by}打開信裡的連結確認就好。` : '我們會打電話或傳簡訊跟您確認，請留意。'}</p>`
-      : first && fresh ? `<p>${e.line ? `${by}按下面的按鈕，加 LINE 之後把那一句傳出去，就確認好了。` : more.mail ? `我們會寄一封信給您，${by}打開信裡的連結，按「${many ? `${all.length} 位都會到` : '我會到'}」。` : '我們會打電話或傳簡訊跟您確認，請留意。'}</p>${e.line ? a('加 LINE，完成確認', lineOf(me), 'ec-go') + `<p class="ec-note">不用 LINE 也可以，${more.mail ? '打開我們寄給您的信，按一下就好。' : '我們會打電話或傳簡訊跟您確認。'}</p>` : ''}`
+      : first && fresh ? `<p>${e.line ? `${by}${press}加 LINE，就確認好了。` : more.mail ? `我們會寄一封信給您，${by}打開信裡的連結，按「${many ? `${all.length} 位都會到` : '我會到'}」。` : '我們會打電話或傳簡訊跟您確認，請留意。'}</p>${e.line ? addLine(e, me.key, '加 LINE，完成確認') + `<p class="ec-note">不用 LINE 也可以，${more.mail ? '打開我們寄給您的信，按一下就好。' : '我們會打電話或傳簡訊跟您確認。'}</p>` : ''}`
       : asking && some ? `<h2>你們會來嗎？</h2>${Array.from({ length: Math.min(4, me.max) }, (_, i) => b(i ? `只有 ${me.max - i} 個人會到` : `${me.max} 個人都會到`, 'ok', i ? '' : 'ec-go', null, me.max - i)).join('')}${b('不能來了', 'off')}`
       : asking && !(many && (more.split || wait.length < all.length)) ? `<h2>${many ? all.length + ' 位都' : '您'}會來嗎？</h2>${e.confirm && me.due ? `<p>${by}回覆，位子才會幫您留著。</p>` : ''}${b(many ? `${all.length} 位都會到` : '我會到', 'ok', 'ec-go')}${b(many ? '都不能來了' : '不能來了', 'off')}${many ? '<button type="button" class="ec-more" data-split>不是每一位都能來</button>' : ''}`
       : wait.length === all.length && !asking && !me.over ? `${e.confirm ? '<p class="ec-big">確認好了，位子幫您留著。</p>' : ''}<p>${me.ask ? '' : `活動前 ${e.ask_days} 天，`}我們會再問一次會不會來。按了「${many ? `${all.length} 位都會到` : '我會到'}」，入場 QR Code 就會出現在這裡${many ? '，一人一張' : ''}。</p>`
       : (asking ? '<h2>誰會來？</h2>' : '') + all.map(one).join('');
     const tools = first ? fresh ? '<button type="button" class="ec-more" data-again>再幫一位報名</button>' : '' : me.came || me.over || gone || asking ? ''
-      : (e.line ? a('加 LINE 收提醒', lineOf(me), 'ec-go') : a('把入場券存到 LINE', mine(me), 'ec-go'))
+      : (me.on_line ? '<p class="ec-tip">活動前的提醒，會傳到您的 LINE。</p>' : e.line ? addLine(e, me.key, '加 LINE，收入場券', TICKET) : a('把入場券存到 LINE', mine(me), 'ec-go'))
         + `<div class="ec-two">${a('加入行事曆', calendar(e))}${fresh ? a('傳給朋友', line(`${e.name}\n${when(e)}\n${e.place}\n${more.url}`)) : b(many ? '都不能來了' : '不能來了', 'off')}</div>`
         + (fresh ? '<button type="button" class="ec-more" data-again>再幫一位報名</button>' : '');
     box.innerHTML = `${head(e)}${fresh ? `<h2>${queue ? '先幫您排候補' : first ? '收到了，還差一步' : '報名完成'}</h2>` : ''}
@@ -292,7 +326,8 @@
       input.focus();
       on('.ec-phone button', () => { const phone = digits(input.value); send({ new_phone: phone }, { ...more, phone }).then(() => {}); });
     });
-    const pics = box.querySelectorAll('.ec-qr');
+    lineReady(box);
+    const pics = box.querySelectorAll('.ec-qr[data-key]');
     pics.forEach(img => qr(link({ key: img.dataset.key })).then(c => { img.src = c.toDataURL(); img.hidden = false; }).catch(() => {}));   // 小工具拿不到也沒關係，報末三碼就好
     clearInterval(show.timer);
     if (pics.length && e.day === today) show.timer = setInterval(async () => {   // 活動當天開著入場券，工作人員一掃，畫面就變成「可以入場」或入場證
@@ -447,6 +482,8 @@
 .ec-who{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:10px 0;border-top:1px solid #d9e0dc;font-size:20px}.ec-who b{flex:1 1 100%}.ec .ec-who .ec-more{flex:1;margin:0;min-height:54px;width:auto}
 .ec-pass{padding:16px 0 4px;border-top:1px solid #d9e0dc}.ec-pass.ec-solo{padding:0;border:0}.ec-pass>b{display:block;margin-bottom:8px;text-align:center;font-size:22px}.ec .ec-pass .ec-link{display:block;margin:0 auto 18px}
 .ec-in{margin:4px 0 16px;padding:26px 16px;border-radius:14px;background:#0b7a4b;color:#fff;text-align:center;font-size:20px}.ec-in b{display:block;font-size:32px;line-height:1.3}.ec-gate{margin:0 0 16px;padding:0 16px 2px;border:3px solid #0b7a4b;border-radius:14px;text-align:center;font-size:20px;overflow:hidden}.ec-gate>b{display:block;margin:0 -16px 12px;padding:8px;background:#0b7a4b;color:#fff;font-size:24px}.ec-gate>span{display:block;font-weight:700}
+.ec-line{margin:0 0 16px;padding:20px 18px 6px;border:2px solid var(--ec-main,#00594b);border-radius:14px;background:var(--ec-soft,#e4f5c4);color:#10201c}.ec .ec-line p{margin-bottom:12px}.ec-line .ec-big{font-size:22px!important}.ec-line .ec-go+p{margin-top:10px}.ec .ec-line .ec-qr{padding:8px;background:#fff;border-radius:12px}
+.ec .ec-line ul{list-style:none;margin:0 0 12px;padding:12px 0 0;border-top:1px solid #b7cda6}.ec .ec-line li{position:relative;margin:0 0 6px;padding-left:28px}.ec .ec-line li::before{content:"✓";position:absolute;left:2px;font-weight:700;color:var(--ec-main,#00594b)}.ec.ec-only{max-width:none;margin:20px 0;padding:0;background:none;overflow:visible}
 .ec-qr{display:block;width:min(270px,100%);margin:0 auto 10px;image-rendering:pixelated}.ec .ec-mid{text-align:center}
 .ec .ec-link{padding:0;border:0;background:none;font-weight:700;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
 .ec .ec-tip{padding:14px 16px;border-radius:12px;background:var(--ec-soft,#e4f5c4);color:#10201c}.ec textarea{width:100%;padding:12px 16px;border:1.5px solid #7b8a84;border-radius:12px;background:#fff;color:inherit;font:inherit;font-weight:400}

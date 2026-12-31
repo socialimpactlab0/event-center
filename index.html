@@ -206,7 +206,8 @@ const GIVE = [   // 分享給誰：他是誰、看得到什麼、按鈕（要做
   ['票務', '活動當天報到。電話只有末三碼', [['share', 'desk', '複製連結']]],
   ['門口自己報到', '印出來貼在門口，來的人自己掃', [['poster', '', '門口 QR Code']]],
   ['排座位的人', '給他一個 Excel 檔，裡面沒有電話', [['seats', '', '下載名單']]],
-  ['活動回饋', '活動結束時，請大家掃一下填問卷', [['goto', 'back', '看問卷']]]
+  ['活動回饋', '活動結束時，請大家掃一下填問卷', [['goto', 'back', '看問卷']]],
+  ['現場加 LINE', '印出來放在現場，下次有活動直接通知他', [['linePoster', '', 'LINE QR Code']]]   // 填了官方帳號才會出現
 ];
 const HOW = {   // 來幫忙的人打開，最上面寫的三步
   call: ['按「傳簡訊」。內容寫好了，按送出就好', '他回覆了，回來按「會來」或「不來」', '一直沒回的，按「打電話」'],
@@ -235,10 +236,10 @@ const ASKS = [   // 新增活動時可以勾的題目，想多一題就多寫一
 ];
 const TELL = {   // 三種通知。簡訊和 Email 用同一份內容，每一場都可以在「聯絡」裡改
   ok: { t: '報名完成', when: '報名完成就自動寄', auto: true, text: '〔姓名〕您好，這裡是〔署名〕。您已經報名「〔活動〕」，一共 〔人數〕 人。\n時間：〔時間〕\n地點：〔地點〕\n這是您的入場券，請留著：〔連結〕' },
-  ask: { t: '會不會來', when: '時間到了自動寄', auto: true, text: '〔姓名〕您好，這裡是〔署名〕。〔時間〕「〔活動〕」在〔地點〕，請問您會來嗎？會來請回1，不能來請回2，或按：〔連結〕' },
+  ask: { t: '會不會來', when: '時間到了自動寄', auto: true, text: '〔姓名〕您好，這裡是〔署名〕。〔時間〕「〔活動〕」在〔地點〕，請問您會來嗎？會來請回1，不能來請回2，或按：〔連結〕\n〔洽詢〕' },
   eve: { t: '前一天提醒', when: '活動前一天自動寄，問了沒回的也提醒', auto: true, text: '〔姓名〕您好，這裡是〔署名〕。提醒您，明天就是「〔活動〕」，〔時間〕，在〔地點〕。入場券在這裡，臨時不能來也請按一下告訴我們：〔連結〕' },
   thanks: { t: '活動後謝謝', when: '活動隔天自動寄給有來的人', auto: false, text: '〔姓名〕您好，這裡是〔署名〕。謝謝您來參加「〔活動〕」，希望很快再見到您。〔問卷〕' },
-  dup: { t: '重複報名，問人數', when: '志工傳簡訊用，不會自動寄', auto: false, hand: true, text: '〔姓名〕您好，這裡是〔署名〕。「〔活動〕」收到您這支電話報名〔次數〕次，想跟您確認總共幾位會來？請直接回人數，都不能來請回0。' },
+  dup: { t: '重複報名，問人數', when: '志工傳簡訊用，不會自動寄', auto: false, hand: true, text: '〔姓名〕您好，這裡是〔署名〕。「〔活動〕」收到您這支電話報名〔次數〕次，想跟您確認總共幾位會來？請直接回人數，都不能來請回0。\n〔洽詢〕' },
   // 下面四種，只有「先確認才算報名」的活動才會用到
   join: { t: '請他確認', when: '填完表就自動寄', auto: true, only: true, text: '〔姓名〕您好，這裡是〔署名〕。收到您報名「〔活動〕」。請在〔期限〕前確認，報名才算完成。按這裡回答：〔連結〕' },
   wait: { t: '先排候補', when: '名額滿了，填完表自動寄', auto: true, only: true, text: '〔姓名〕您好，這裡是〔署名〕。「〔活動〕」名額已經滿了，先幫您排候補，有位子會馬上通知您。〔連結〕' },
@@ -258,7 +259,7 @@ const first = (e, r) => e.confirm && !r.sure_at && ['new', 'called'].includes(r.
 const dupOf = r => { const x = r.lead ? row(r.lead) || r : r; return (x.dup || []).length > (x.dup_ok || 0) && party(x).some(y => inn(y) && y.came == null) ? x.dup : null; };   // 同一支電話報了好幾次，還沒問清楚幾位
 const kindOf = (e, r) => dupOf(r) ? 'dup' : first(e, r) ? ((r.told || {}).rise ? 'up' : 'join') : 'ask';   // 現在要傳給他的是哪一種
 const whenOf = (e, k) => k === 'ask' ? `活動前 ${e.ask_days} 天自動寄` : TELL[k].when;
-const fill = (text, e, r, g = r.lead ? [r] : party(r).filter(x => x === r || inn(x) || r.status === 'wait')) => (e.host ? text : text.replace('這裡是〔署名〕。', '')).replace(/〔(.+?)〕/g, (all, k) => ({ 署名: e.host, 次數: ((r.lead ? row(r.lead) : r)?.dup || []).length, 期限: deadline(r), 姓名: names(g), 人數: sum(g, x => x.people), 活動: e.name, 時間: week(e.day) + e.start_time.slice(0, 5), 地點: e.place, 連結: `${here}?t=${r.key}`, 問卷: (e.back || []).length ? `\n花一分鐘告訴我們您的想法：${here}?f=${e.code}` : '' })[k] ?? all);
+const fill = (text, e, r, g = r.lead ? [r] : party(r).filter(x => x === r || inn(x) || r.status === 'wait')) => (e.host ? text : text.replace('這裡是〔署名〕。', '')).replace(/〔(.+?)〕/g, (all, k) => ({ 署名: e.host, 次數: ((r.lead ? row(r.lead) : r)?.dup || []).length, 期限: deadline(r), 姓名: names(g), 人數: sum(g, x => x.people), 活動: e.name, 時間: week(e.day) + e.start_time.slice(0, 5), 地點: e.place, 連結: `${here}?t=${r.key}`, 洽詢: e.contact ? '有問題請找' + e.contact : '', 問卷: (e.back || []).length ? `\n花一分鐘告訴我們您的想法：${here}?f=${e.code}` : '' })[k] ?? all).trimEnd();
 
 
 /* ========== 2. 登入與資料 ========== */
@@ -501,7 +502,7 @@ function home() {
   return h`<section class="hero"><div><div><h1>${spanBox(sum(live, e => inSpan(e)) ? `多了 ${sum(live, e => inSpan(e))} 筆報名` : spanDays === '0' ? '還沒有新的報名' : '沒有新的報名')}</h1><p>${live.length} 場活動，一共 ${n('people')} 人報名</p>
       <div class="line">${party && h`<a class="btn lime big" href="#${party.code}/door">今天有活動，開始報到</a>`}${next && h`<a class="btn ${!party && 'lime'} big" href="#${next.code}/tell">${md(next.day)} 還有 ${next.stats.unsure} 人沒回，去聯絡</a>`}${!party && !next && h`<a class="btn lime big" href="#new">新增活動</a>`}</div></div>
       <div class="bars" role="img" aria-label="最近 7 天每天的報名筆數：${days.map(x => x.join(' ')).join('，')}">${days.map(([d, c]) => h`<div><b class="n">${c}</b><i style="height:${Math.round(c / most * 96) + 4}px"></i>${d}</div>`)}</div></div></section>
-    <section class="pad">${!('gate_v1' in D.set) && h`<section class="box"><h2>還差一步：資料庫要更新</h2><p>把新的「資料庫.sql」整份貼進 Supabase 的 SQL Editor，按 Run 就好。已經有的名單不會不見。</p></section>`}${old.some(e => (sheeted(e) && e.sheets.some(x => x.rows == null)) || (e.back_from && e.back_from.rows == null) || (sheeted(e) && !webOf(e).at)) && helperNew()}<input class="in tall" type="search" autocomplete="off" aria-label="找人" data-in="find" value="${S.find}" placeholder="找人：打姓名或電話，看他報過哪幾場"><div id="found">${foundList()}</div>
+    <section class="pad">${!('trust_v1' in D.set) && h`<section class="box"><h2>還差一步：資料庫要更新</h2><p>把新的「資料庫.sql」整份貼進 Supabase 的 SQL Editor，按 Run 就好。已經有的名單不會不見。</p></section>`}${old.some(e => (sheeted(e) && e.sheets.some(x => x.rows == null)) || (e.back_from && e.back_from.rows == null) || (sheeted(e) && !webOf(e).at)) && helperNew()}<input class="in tall" type="search" autocomplete="off" aria-label="找人" data-in="find" value="${S.find}" placeholder="找人：打姓名或電話，看他報過哪幾場"><div id="found">${foundList()}</div>
       <div class="cards">${live.map(eventCard)}<a class="more" href="#new">＋ 新增活動</a>${tries.length ? tries.map(e => h`<a class="more try" href="#${e.code}">演練還開著，按這裡繼續</a>`) : h`<button class="more try" data-do="tryNew"><span>先演練一場<small>用假的名單，從報名跑到辦完給你看</small></span></button>`}</div>
       ${seriesList().length > 0 && h`<h2>同一系列加總</h2><div class="chips">${seriesList().map(([t, n]) => h`<a class="chip go" href="#series/${encodeURIComponent(t)}">${t}，${n} 場</a>`)}</div>`}
       ${old.length > 0 && h`<h2>辦完的活動</h2><section class="box"><table class="tbl past"><tbody>${old.slice(0, S.past ? 1e3 : 12).map(pastRow)}</tbody></table>
@@ -657,7 +658,7 @@ const TAB = {
         ${!sheeted(e) && h`<details><summary>想用自己做的活動網頁</summary><p>把下面這一行放進網頁，報名表就會出現在那裡，報名的人直接進到這裡。交給 Claude 做網頁的時候，一起貼給它就好。</p><span class="addr">${oneLine(e)}</span>
           <div class="line"><button class="btn go" data-do="copy" data-v="${oneLine(e)}">複製這一行</button></div></details>`}</section>`}
       <section class="box"><h2>給一起辦活動的人</h2><p class="dim">他們不用帳號。連結貼給他，密碼用另一則訊息傳，手機打開就能用，而且只看得到自己要用的。</p>
-        <ul class="give">${GIVE.filter(([t], i) => (daysTo(e) >= 0 || i < 2) && !(me.lead && t === KIND.lead)).map(([t, text, go]) => h`<li><div><b>${t}</b><span class="dim">${t === KIND.desk && e.gate ? '活動當天報到，進場再驗一次入場證。電話只有末三碼' : text}</span></div><div class="line">${go.map(([todo, v, b]) => h`<button class="btn go" data-do="${todo}" data-v="${v}">${b}</button>`)}</div></li>`)}</ul>
+        <ul class="give">${GIVE.filter(([t], i) => (daysTo(e) >= 0 || i < 2) && !(me.lead && t === KIND.lead) && (D.set.line_id || t !== '現場加 LINE')).map(([t, text, go]) => h`<li><div><b>${t}</b><span class="dim">${t === KIND.desk && e.gate ? '活動當天報到，進場再驗一次入場證。電話只有末三碼' : text}</span></div><div class="line">${go.map(([todo, v, b]) => h`<button class="btn go" data-do="${todo}" data-v="${v}">${b}</button>`)}</div></li>`)}</ul>
         ${given.length > 0 && h`<details data-keep="given"${S.given && h` open`}><summary>已經給出去的 ${given.length} 個連結</summary><div class="two">${given.map(shareRow)}</div></details>`}</section>`;
   },
 
@@ -781,7 +782,9 @@ function system() {   // 系統設定：每一場活動都共用的
   const on = helperOn();
   return h`<section class="pad"><h1>系統設定</h1><div class="two">
     ${helperNew()}<section class="box"><h2>寄信小幫手：${on ? '已經接上' : '還沒接上'}</h2>${on ? h`<p>${at(D.set.helper_seen).split(' ')[1]} 來過，每 10 分鐘會來一次，幫你寄 Email、把試算表的名單帶進來。${D.set.helper_left && `今天還能寄 ${D.set.helper_left} 封。`}</p>` : helperHow()}<div class="line"><button class="btn ${!on && 'go'}" data-do="helper">複製寄信小幫手</button></div></section>
-    <section class="box"><h2>LINE 官方帳號：${D.set.line_id ? '已經填好' : '還沒接上'}</h2><p>填好之後，報名完成的畫面會出現「加 LINE 收提醒」。要不要出現，每一場可以在「設定」自己選。還沒有官方帳號就先空著，簡訊和 Email 照樣能用。</p><label class="f">官方帳號的 ID<input data-ch="line" value="${D.set.line_id}" placeholder="例如：@abc1234"></label></section></div></section>`;
+    <section class="box"><h2>LINE 官方帳號：${D.set.line_id ? '已經填好' : '還沒接上'}</h2><p>填好之後，報名完成的畫面會出現「加 LINE，收入場券」。要不要出現，每一場可以在「設定」自己選。還沒有官方帳號就先空著，簡訊和 Email 照樣能用。</p><label class="f">官方帳號的 ID<input data-ch="line" value="${D.set.line_id}" placeholder="例如：@abc1234"></label>
+      ${'trust_v1' in D.set && h`<label class="f">帳號的名稱，要跟他加好友時看到的一樣<input data-ch="lineName" value="${D.set.line_name}"></label><label class="f">讓人放心的一句話<textarea data-ch="safe" style="min-height:84px;font-weight:400">${D.set.safe}</textarea></label><p class="dim">這一句會寫在報名表下面、報名完成的畫面和 LINE 裡。如果有活動要請人匯款，這一句要先改。</p>`}
+      ${D.set.line_id && h`<div class="line"><button class="btn" data-do="linePoster">現場用的 LINE QR Code</button></div>`}</section></div></section>`;
 }
 // 寄信小幫手的程式。後台會把網址、金鑰、通關密語先填好，貼到 script.google.com 就能用
 const HELPER = () => `// 活動報名中心的寄信小幫手：每 10 分鐘看一次有沒有要寄的 Email，把 Google 試算表的名單帶進來，也順便讓免費的資料庫不要睡著
@@ -1326,6 +1329,11 @@ const ACT = {   // 按鈕：data-do="名字" data-v="資料"
     if (await ask(h`<img src="${pic.toDataURL()}" alt="門口海報：報到請掃這裡" style="width:auto;max-width:100%;max-height:60vh;align-self:center;border:1px solid var(--line)">`, ['下載圖片', '關閉']) === 0) await giveFile(`門口報到 ${e.name}.png`, await new Promise(ok => pic.toBlob(ok)));
   },
 
+  async linePoster() {   // 現場用：來的人掃一下加好友，下次有活動就在 LINE 官方帳號通知他
+    const e = now(), [one, ...rest] = (D.set.safe ?? '').replace(/。$/, '').split('，'), pic = await poster(e, 'https://line.me/R/ti/p/' + D.set.line_id, '加 LINE 好友', [D.set.line_name ? `帳號名稱：${D.set.line_name}` : D.set.line_id, one, rest.join('，')], '下次有活動，直接通知您', e && e.contact ? `有問題請找：${e.contact}` : '');
+    if (await ask(h`<img src="${pic.toDataURL()}" alt="現場海報：加 LINE 好友" style="width:auto;max-width:100%;max-height:60vh;align-self:center;border:1px solid var(--line)">`, ['下載圖片', '關閉']) === 0) await giveFile('現場加 LINE.png', await new Promise(ok => pic.toBlob(ok)));
+  },
+
   // 名單
   mark(v, el) { const k = el.dataset.to; return change(v, { status: k }, `${row(v).name}：${STATUS[k]}`); },
   add() { details({ answers: {}, people: 1 }); },
@@ -1448,6 +1456,8 @@ const CHANGE = {   // 選單和格子：data-ch="名字" data-v="資料"
   text: (k, v) => tellChange(k, { text: v.trim() || TELL[k].text }),
   span(_, v) { spanDays = v; try { localStorage.ec_span = v; } catch {} draw(); },
   async line(_, v) { await setting('line_id', v.trim() && '@' + v.trim().replace(/^@/, '')); draw(); toast('記下來了'); },
+  async lineName(_, v) { await setting('line_name', v.trim()); toast('記下來了'); },
+  async safe(_, v) { await setting('safe', v.trim()); toast(v.trim() ? '記下來了，網頁已經跟著變' : '拿掉了，網頁不會再寫這一句'); },
   who: (key, v) => changeShare(key, { who: v.trim() }, '記下來了'),
   until: (key, v) => changeShare(key, { until: v || null }, '改好了'),
   phone: (key, v) => changeShare(key, { full_phone: !!v }, v ? '改成完整電話，已經給出去的連結也會看到' : '改好了'),
@@ -1513,7 +1523,7 @@ function details(r) {   // 小視窗：幫人登記，或打開一位來看和�
 }
 const LINES = {   // 每一場自己選。要改說明的字，改這裡
   off: ['不出現', '完全不提 LINE，用簡訊、電話、Email 聯絡。'],
-  maybe: ['可加可不加', '先完成報名，才問他要不要加 LINE 收提醒。不加也沒關係。'],
+  maybe: ['可加可不加', '先完成報名，才問他要不要加 LINE 收入場券。不加也沒關係。'],
   must: ['加了才算完成', '會少一些人報名，適合名額少、常有人沒來的活動。沒有 LINE 的人可以按「我沒有 LINE」，改由志工打電話確認。'],
 };
 const formOf = e => ({ ...e, old: true, sheets: e.sheets.map(x => x.url || '原本的試算表').join('\n'), start_time: e.start_time.slice(0, 5), end_time: (e.end_time || '').slice(0, 5), max_people: e.max_people || '', questions: [...e.questions] });
@@ -1534,13 +1544,13 @@ async function copyText(text) {
     const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); document.execCommand('copy'); t.remove();
   }
 }
-async function poster(e, url, title = '報到請掃這裡', foot = ['填報名時留的電話，就完成報到', '不方便用手機的，請直接找服務台']) {   // 貼在門口的海報，A4 大小
+async function poster(e, url, title = '報到請掃這裡', foot = ['填報名時留的電話，就完成報到', '不方便用手機的，請直接找服務台'], sub = e.name, last = info(e)) {   // 貼在門口的海報，A4 大小
   const c = document.createElement('canvas'), g = c.getContext('2d'), code = await EC.qr(url);
   const say = (t, y, size, color, w = 700) => { g.fillStyle = color; g.font = `${w} ${size}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif`; g.fillText(t, 620, y, 1100); };
   c.width = 1240; c.height = 1754; g.textAlign = 'center'; g.imageSmoothingEnabled = false;
   g.fillStyle = '#fff'; g.fillRect(0, 0, 1240, 1754); g.fillStyle = '#00463c'; g.fillRect(0, 0, 1240, 440);
-  say(title, 220, 140, '#fff'); say(e.name, 350, 64, '#e4f5c4'); g.drawImage(code, 210, 480, 820, 820);
-  say(foot[0], 1420, 60, '#10201c'); say(foot[1], 1520, 48, '#4b5b55', 400); say(info(e), 1670, 40, '#4b5b55', 400);
+  say(title, 220, 140, '#fff'); say(sub, 350, 64, '#e4f5c4'); g.drawImage(code, 210, 480, 820, 820);
+  say(foot[0], 1420, 60, '#10201c'); foot.slice(1).forEach((t, i) => say(t, 1520 + i * 66, 48, '#4b5b55', 400)); say(last, 1690, 40, '#4b5b55', 400);
   return c;
 }
 
