@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>可以點的圖片</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<style>
+:root { --ink: #14213D; --soft: #4D5970; --chat: #9DBCE3; --pale: #E9EFF8; --line: #8390A6; --mark: #FFD21F; --bad: #A61B14; }
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+body { margin: 0; background: #fff; color: var(--ink); color-scheme: light; overflow-x: clip;
+  font: 17px/1.6 "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid #1F5FD0; outline-offset: 2px; }
+
+header { padding: 20px 16px 14px; }
+h1 { margin: 0; font-size: 30px; line-height: 1.2; }
+header p { margin: 6px 0 0; color: var(--soft); }
+
+/* 選哪一張圖 */
+#tabs { display: flex; gap: 8px; overflow-x: auto; padding: 4px 16px 16px; }
+#tabs button { flex: none; min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--pale); font-weight: 600; }
+#tabs button[aria-current] { background: var(--ink); color: #fff; }
+
+/* 預覽：朋友在聊天室看到的樣子 */
+#chat { background: var(--chat); padding: 14px 16px 26px; }
+#hint { margin: 0 0 12px; text-align: center; font-size: 16px; }
+#bubble { position: relative; width: 300px; max-width: 100%; margin: 0 auto; border-radius: 16px; overflow: hidden; background: #fff; }
+#photo { display: block; width: 100%; height: auto; }
+#noPhoto { margin: 0; display: grid; place-items: center; aspect-ratio: 4 / 5; padding: 24px; text-align: center; color: var(--soft); }
+.word { position: absolute; display: grid; place-items: center; border-radius: 8px; font-weight: 700; line-height: 1.1; white-space: nowrap; text-decoration: none; overflow: hidden; }
+
+/* 修改的時候，字的外面有虛線框，可以拖 */
+.editing #bubble { overflow: visible; }
+.editing .word { overflow: visible; outline: 3px dashed var(--mark); box-shadow: 0 0 0 5px rgb(20 33 61 / .65); cursor: move; touch-action: none; user-select: none; -webkit-user-select: none; }
+.editing .word.clear { background: rgb(255 210 31 / .3) !important; }
+.corner { position: absolute; right: -20px; bottom: -20px; width: 40px; height: 40px; cursor: nwse-resize; touch-action: none; }
+.corner::after { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: var(--mark); border: 3px solid var(--ink); }
+
+/* 修改用的表格 */
+#editor { padding: 24px 16px 32px; max-width: 640px; }
+fieldset { margin: 0 0 36px; padding: 0; border: 0; }
+legend, h2 { margin: 0; padding: 0; font-size: 22px; font-weight: 700; line-height: 1.4; }
+#wordForms fieldset { margin: 18px 0 0; padding: 0 0 20px; border-bottom: 1px solid #D5DCE8; }
+#wordForms legend { font-size: 18px; }
+#addWord { margin: 20px 0 40px; }
+label { display: block; margin-top: 14px; font-weight: 600; }
+label small, .note { display: block; margin: 0; color: var(--soft); font-size: 15px; font-weight: 400; }
+label input:not([type=radio]) { display: block; width: 100%; min-height: 48px; margin-top: 4px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-weight: 400; }
+.colors { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 14px; }
+.colors label { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; }
+.colors input { width: 20px; height: 20px; margin: 0; accent-color: var(--ink); }
+.colors span { width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--line); }
+.plain { min-height: 48px; padding: 0 18px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; font-weight: 600; }
+.plain.quiet { margin-top: 12px; border-color: var(--line); color: var(--bad); }
+
+/* 最下面的按鈕 */
+#bar { position: sticky; bottom: 0; z-index: 2; padding: 12px 16px 18px; background: #fff; border-top: 1px solid #D5DCE8; }
+#bar > * { max-width: 640px; margin-inline: auto; }
+#message { margin: 0 auto 10px; font-size: 16px; line-height: 1.45; }
+#message:empty { display: none; }
+#message.bad { color: var(--bad); font-weight: 600; }
+#buttons { display: flex; gap: 10px; }
+#buttons button { min-height: 56px; border: 2px solid var(--ink); border-radius: 14px; background: #fff; padding: 0 20px; font-size: 19px; font-weight: 700; }
+#buttons .main { flex: 1; background: var(--ink); color: #fff; }
+#buttons .main:disabled { background: #D9DFE9; border-color: #D9DFE9; color: #4D5970; cursor: default; }
+
+@media (min-width: 860px) {
+  header, #tabs { padding-inline: 32px; }
+  .editing main { display: grid; grid-template-columns: minmax(380px, 1fr) minmax(0, 1.2fr); }
+  .editing #chat { position: sticky; top: 0; align-self: start; min-height: 100vh; }
+  #editor { padding: 28px 32px; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>可以點的圖片</h1>
+  <p>傳給 LINE 朋友，一點就打開網頁。</p>
+</header>
+
+<nav id="tabs" aria-label="選一張圖片"></nav>
+
+<main>
+  <section id="chat" aria-label="預覽">
+    <p id="hint"></p>
+    <div id="bubble">
+      <a id="photoLink" target="_blank" rel="noopener"><img id="photo" alt="" hidden></a>
+      <p id="noPhoto"></p>
+      <div id="words"></div>
+    </div>
+  </section>
+
+  <form id="editor" autocomplete="off" hidden>
+    <fieldset>
+      <legend>圖片</legend>
+      <label>圖片網址
+        <small>https 開頭，JPG 或 PNG，長和寬都不要超過 1024。</small>
+        <input data-key="image" id="image" inputmode="url">
+      </label>
+      <label>點圖片，打開哪個網址
+        <input data-key="link" id="link" inputmode="url">
+      </label>
+    </fieldset>
+
+    <h2>圖上的字</h2>
+    <p class="note">圖上本來就有字，底色就選「透明」，再把虛線框拉到那個字上面。</p>
+    <div id="wordForms"></div>
+    <button type="button" class="plain" id="addWord">＋ 加一個可以點的字</button>
+
+    <fieldset>
+      <legend>通知和名稱</legend>
+      <label>朋友的手機跳通知時，看到的字
+        <input data-key="notice" id="notice" maxlength="400">
+      </label>
+      <label>這張圖叫什麼（只有你看得到）
+        <input data-key="name" id="cardName" maxlength="20">
+      </label>
+    </fieldset>
+    <button type="button" class="plain quiet" id="remove"></button>
+  </form>
+</main>
+
+<footer id="bar">
+  <p id="message" role="status"></p>
+  <div id="buttons">
+    <button type="button" id="edit"></button>
+    <button type="button" id="send" class="main"></button>
+  </div>
+</footer>
+
+<!-- 「圖上的字」的表格，每一個字會複製一份 -->
+<template id="wordForm">
+  <fieldset>
+    <legend></legend>
+    <label>寫什麼字
+      <input data-key="text" maxlength="40">
+    </label>
+    <label>點了，打開哪個網址
+      <input data-key="link" inputmode="url">
+    </label>
+    <div class="colors" role="radiogroup" aria-label="底色"></div>
+    <button type="button" class="plain quiet">刪掉這個字</button>
+  </fieldset>
+</template>
+
+<!-- LINE 官方的程式，有它才能開「選朋友」的畫面。這個網址會自動用最新版，不用自己更新 -->
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<!-- 你的設定 -->
+<script src="cards.js"></script>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+
+const BUBBLE_WIDTH = 300;   // LINE 裡這種訊息的寬度，預覽也用一樣的寬度
+const COLORS = {
+  red:    { name: "紅",   back: "#C62828", text: "#FFFFFF" },
+  green:  { name: "綠",   back: "#1B5E3A", text: "#FFFFFF" },
+  yellow: { name: "黃",   back: "#FFD54F", text: "#332500" },
+  white:  { name: "白",   back: "#FFFFFF", text: "#1A1A1A" },
+  none:   { name: "透明", back: "",        text: "" }
+};
+
+
+// ───── 1. 讀卡片 ─────
+// 先讀 cards.js，再套上「在這支手機改過的內容」。
+// cards.js 如果後來更新了，就用新的，不用手機裡舊的。
+
+const STORE = "clickable-picture";
+const saved = readSaved();      // 長這樣：{ 代號: { from: 原本的內容, card: 改過的內容 } }
+const originals = typeof CARDS === "undefined" ? [] : CARDS;
+
+const cards = originals.map(original => {
+  const mine = saved[original.id];
+  return mine && mine.from === JSON.stringify(original) ? mine.card : copyOf(original);
+});
+for (const mine of Object.values(saved)) {
+  if (!mine.from) cards.push(mine.card);      // 自己在手機上新增的
+}
+
+let card = cards[0];
+let editing = false;
+let photoSize = null;           // 圖片真正的寬和高，圖片讀到了才知道
+let photoBroken = false;        // 圖片讀不到
+
+function copyOf(original) {
+  return { ...structuredClone(original), image: imageUrl(original.image) };
+}
+
+function readSaved() {
+  try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; }
+}
+
+function save() {
+  const original = originals.find(o => o.id === card.id);
+  saved[card.id] = { from: original ? JSON.stringify(original) : "", card };
+  store();
+}
+
+function store() {
+  try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch { /* 有些瀏覽器不給存，照樣可以用 */ }
+}
+
+
+// ───── 2. 整理網址 ─────
+
+// 少打 https:// 就幫忙補上；填電話號碼就變成可以撥的電話。看不懂的就回傳空的。
+function toLink(typed) {
+  let text = (typed || "").trim();
+  if (!text) return "";
+  if (/^\+?[\d\s()-]{7,}$/.test(text)) text = "tel:" + text.replace(/[^\d+]/g, "");
+  else if (!/^(https?|tel|line):/i.test(text)) text = "https://" + text;
+  try {
+    const url = new URL(text);
+    if (url.protocol.startsWith("http") && !url.hostname.includes(".")) return "";
+    return url.href;
+  } catch { return ""; }
+}
+
+function imageUrl(typed) {
+  let text = (typed || "").trim();
+  if (!text) return "";
+  text = text.replace(/^http:(?!\/\/localhost)/i, "https:");             // LINE 只收 https 的圖（自己電腦上測試除外）
+  if (/^[^/:]+\.[^/:]+\//.test(text)) text = "https://" + text;           // 少打 https://
+  try { return new URL(text, document.baseURI).href; } catch { return ""; }
+}
+
+
+// ───── 3. 畫面 ─────
+
+function drawAll() {
+  document.body.classList.toggle("editing", editing);
+  drawTabs();
+  if (card) {
+    drawPhoto();
+    drawWords();
+    drawEditor();
+  }
+  drawBar();
+}
+
+function drawTabs() {
+  $("tabs").replaceChildren(
+    ...cards.map(c => makeButton(c.name || "沒有名稱", () => choose(c), c === card)),
+    makeButton("＋ 新的一張", addCard)
+  );
+}
+
+function makeButton(text, onClick, isCurrent) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = text;
+  button.addEventListener("click", onClick);
+  if (isCurrent) button.setAttribute("aria-current", "true");
+  return button;
+}
+
+function drawPhoto() {
+  const url = imageUrl(card.image);
+  if ($("photo").src !== url) {
+    photoSize = null;
+    photoBroken = false;
+    $("photo").hidden = true;
+    $("noPhoto").textContent = url ? "圖片讀取中…" : "把圖片網址貼在下面，圖就會出現在這裡。";
+    if (url) $("photo").src = url; else $("photo").removeAttribute("src");
+  }
+  $("photo").alt = card.notice || card.name || "";
+  $("noPhoto").hidden = Boolean(photoSize);
+
+  const link = toLink(card.link);
+  if (link && !editing) $("photoLink").href = link; else $("photoLink").removeAttribute("href");
+
+  $("hint").textContent = editing
+    ? "按住圖上的字可以拖，拉黃色圓點改大小"
+    : "朋友會收到這張圖，點點看";
+}
+
+$("photo").addEventListener("load", () => {
+  photoSize = { width: $("photo").naturalWidth, height: $("photo").naturalHeight };
+  $("photo").hidden = false;
+  drawPhoto();
+  drawWords();
+  drawBar();
+});
+
+$("photo").addEventListener("error", () => {
+  photoBroken = true;
+  $("noPhoto").textContent = "圖片讀不到。";
+  drawBar();
+});
+
+function drawWords() {
+  if (!photoSize) return $("words").replaceChildren();
+  $("words").replaceChildren(...card.words.map((word, index) => {
+    const link = toLink(word.link) || toLink(card.link);      // 字沒填網址，就跟圖片開一樣的
+    const box = document.createElement(link && !editing ? "a" : "div");
+    box.className = "word";
+    box.dataset.index = index;
+    if (word.color !== "none") box.textContent = word.text;
+    if (box.tagName === "A") {
+      box.href = link;
+      box.target = "_blank";
+      box.rel = "noopener";
+      box.setAttribute("aria-label", word.text || "打開網頁");
+    }
+    if (editing) {
+      box.tabIndex = 0;
+      box.setAttribute("role", "group");
+      box.setAttribute("aria-label", `${word.text}。方向鍵移動，按住 Shift 再按方向鍵改大小`);
+      const corner = document.createElement("i");
+      corner.className = "corner";
+      box.append(corner);
+    }
+    place(box, word);
+    return box;
+  }));
+}
+
+function place(box, word) {
+  const color = COLORS[word.color] || COLORS.none;
+  box.classList.toggle("clear", !color.back);
+  Object.assign(box.style, {
+    left: word.left + "%", top: word.top + "%", width: word.width + "%", height: word.height + "%",
+    background: color.back, color: color.text, fontSize: fontSize(word) + "px"
+  });
+}
+
+// 字的大小跟著框走：框拉大，字就變大
+function fontSize(word) {
+  const boxWidth = BUBBLE_WIDTH * word.width / 100;
+  const boxHeight = BUBBLE_WIDTH * photoSize.height / photoSize.width * word.height / 100;
+  let letters = 0;
+  for (const letter of word.text) letters += letter.charCodeAt(0) < 256 ? 0.6 : 1;   // 英文和數字比較窄
+  return Math.max(10, Math.floor(Math.min(boxHeight * 0.56, boxWidth * 0.86 / (letters || 1))));
+}
+
+function drawEditor() {
+  $("editor").hidden = !editing;
+  if (!editing) return;
+
+  for (const key of ["image", "link", "notice"]) $(key).value = card[key] || "";
+  $("cardName").value = card.name || "";
+
+  $("wordForms").replaceChildren(...card.words.map((word, index) => {
+    const form = $("wordForm").content.cloneNode(true).firstElementChild;
+    form.dataset.index = index;
+    form.querySelector("legend").textContent = `第 ${index + 1} 個字`;
+    form.querySelector("[data-key=text]").value = word.text;
+    form.querySelector("[data-key=link]").value = word.link;
+    form.querySelector("button").addEventListener("click", () => {
+      card.words.splice(index, 1);
+      save();
+      drawAll();
+    });
+    for (const [code, color] of Object.entries(COLORS)) {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      const sample = document.createElement("span");
+      Object.assign(input, { type: "radio", name: "color" + index, value: code, checked: code === word.color });
+      input.dataset.key = "color";
+      sample.style.background = color.back || "repeating-conic-gradient(#C9D1DE 0 25%, #fff 0 50%) 0 0 / 14px 14px";
+      label.append(input, sample, color.name);
+      form.querySelector(".colors").append(label);
+    }
+    return form;
+  }));
+
+  const isOriginal = originals.some(o => o.id === card.id);
+  $("remove").textContent = isOriginal ? "全部改回原本的樣子" : "刪掉這張圖";
+  $("remove").hidden = isOriginal && !saved[card.id];
+  $("remove").dataset.sure = "";
+}
+
+function drawBar() {
+  const state = LINE_STATES[lineState];
+  const trouble = findTrouble();
+  $("edit").hidden = !card;
+  $("edit").textContent = editing ? "改好了" : "改這張";
+  $("edit").classList.toggle("main", editing);
+  $("send").hidden = editing;
+  $("send").textContent = state.button || "傳給朋友";
+  $("send").disabled = !state.click || (lineState === "ready" && (Boolean(trouble) || !photoSize));
+
+  if (trouble) say(trouble, true);
+  else if (editing) say(findWarning());
+  else say(state.text || findWarning(), state.bad);
+}
+
+function say(text, isBad = false) {
+  $("message").textContent = text;
+  $("message").classList.toggle("bad", isBad);
+}
+
+
+// ───── 4. 檢查 ─────
+
+// 有這些問題就不能傳
+function findTrouble() {
+  if (!card) return "cards.js 讀不到。通常是少了逗號或引號，檢查一下最近改過的地方。";
+  if (!card.image) return editing ? "" : "還沒放圖片，按「改這張」把圖片網址貼上去。";
+  if (photoBroken) return "圖片讀不到，看一下圖片網址對不對。";
+  if (!photoSize) return "";      // 還在讀取
+  if (card.link && !toLink(card.link)) return "「點圖片，打開哪個網址」看起來不是網址。";
+  for (const word of card.words) {
+    if (!word.text) return "圖上有一個字還沒寫內容。";
+    if (word.link && !toLink(word.link)) return `「${word.text}」的網址看起來不是網址。`;
+    if (!word.link && word.color === "none") return `「${word.text}」是透明的，要填網址才有用。`;
+  }
+  const links = [card.link, ...card.words.map(word => word.link)].filter(Boolean);
+  if (!links.length) return "還沒填網址，朋友點了不會有反應。";
+  return "";
+}
+
+// 有這些問題還是可以傳，但先提醒
+function findWarning() {
+  if (!photoSize) return "";
+  const { width, height } = photoSize;
+  if (/\.(webp|gif|svg|avif|heic)(\?|$)/i.test(card.image)) return "提醒：LINE 只收 JPG 和 PNG，這張圖朋友可能看不到。";
+  if (width > 1024 || height > 1024) return `提醒：這張圖是 ${width}×${height}，超過 LINE 規定的 1024，朋友可能看不到。`;
+  if (height > width * 3) return "提醒：圖片太長，LINE 會把下面切掉。";
+  return "";
+}
+
+
+// ───── 5. 修改 ─────
+
+function choose(chosen) {
+  card = chosen;
+  editing = false;
+  drawAll();
+}
+
+function addCard() {
+  card = { id: "my-" + Date.now(), name: "新的一張", image: "", link: "", notice: "", words: [] };
+  cards.push(card);
+  editing = true;
+  drawAll();
+  $("image").focus();
+}
+
+$("edit").addEventListener("click", () => {
+  editing = !editing;
+  drawAll();
+  if (editing) $("chat").scrollIntoView();
+});
+
+$("addWord").addEventListener("click", () => {
+  card.words.push({ text: "點我看更多", color: "red", link: "", left: 25, top: 80, width: 50, height: 10 });
+  save();
+  drawAll();
+  $("wordForms").lastElementChild.querySelector("input").select();
+});
+
+$("remove").addEventListener("click", () => {
+  if (!$("remove").dataset.sure) {
+    $("remove").dataset.sure = "yes";
+    $("remove").textContent = "確定嗎？再按一次就不能復原";
+    return;
+  }
+  delete saved[card.id];
+  store();
+  const position = cards.indexOf(card);
+  const original = originals.find(o => o.id === card.id);
+  if (original) cards[position] = copyOf(original); else cards.splice(position, 1);
+  if (cards.length) choose(cards[original ? position : 0]); else addCard();
+});
+
+// 表格裡打字，預覽馬上跟著變
+let waiting;
+$("editor").addEventListener("input", event => {
+  const key = event.target.dataset.key;
+  const form = event.target.closest("[data-index]");
+  const target = form ? card.words[form.dataset.index] : card;
+  target[key] = event.target.value;
+  save();
+  $("remove").hidden = false;
+  if (key === "name") drawTabs();
+  clearTimeout(waiting);
+  waiting = setTimeout(() => { drawPhoto(); drawWords(); drawBar(); }, key === "image" ? 500 : 0);
+});
+$("editor").addEventListener("submit", event => event.preventDefault());
+
+// 用手指或滑鼠拖。拖框是移動，拖右下角的圓點是改大小
+$("words").addEventListener("pointerdown", event => {
+  const box = event.target.closest(".word");
+  if (!editing || !box) return;
+  const word = card.words[box.dataset.index];
+  const start = { ...word, x: event.clientX, y: event.clientY };
+  const area = $("bubble").getBoundingClientRect();
+  const change = event.target.className === "corner" ? resize : move;
+  box.setPointerCapture(event.pointerId);
+
+  const drag = e => {
+    change(word, start, (e.clientX - start.x) / area.width * 100, (e.clientY - start.y) / area.height * 100);
+    place(box, word);
+  };
+  const stop = () => {
+    box.removeEventListener("pointermove", drag);
+    save();
+    $("remove").hidden = false;
+  };
+  box.addEventListener("pointermove", drag);
+  box.addEventListener("lostpointercapture", stop, { once: true });
+});
+
+$("words").addEventListener("keydown", event => {
+  const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+  if (!editing || !step) return;
+  event.preventDefault();
+  const word = card.words[event.target.dataset.index];
+  (event.shiftKey ? resize : move)(word, { ...word }, ...step);
+  place(event.target, word);
+  save();
+});
+
+function move(word, start, right, down) {
+  word.left = between(0, start.left + right, 100 - word.width);
+  word.top = between(0, start.top + down, 100 - word.height);
+}
+
+function resize(word, start, right, down) {
+  word.width = between(8, start.width + right, 100 - word.left);
+  word.height = between(4, start.height + down, 100 - word.top);
+}
+
+function between(min, value, max) {
+  return Math.round(Math.max(min, Math.min(max, value)) * 10) / 10;
+}
+
+
+// ───── 6. 做成 LINE 看得懂的訊息 ─────
+// 格式叫 Flex Message：最底下是圖片，字疊在上面，每一個都有自己的網址。
+
+function toLineMessage() {
+  const { width, height } = photoSize;
+  const photo = {
+    type: "image",
+    url: imageUrl(card.image),
+    size: "full",
+    aspectMode: "cover",
+    aspectRatio: `${width}:${Math.min(height, width * 3)}`
+  };
+  if (card.link) photo.action = openLink(card.link, "打開網頁");
+
+  const words = card.words.map(word => {
+    const color = COLORS[word.color] || COLORS.none;
+    const box = {
+      type: "box",
+      layout: "vertical",
+      position: "absolute",
+      // 離四邊多遠、寬高多少，兩種寫法都給，比較保險
+      offsetTop: percent(word.top),
+      offsetStart: percent(word.left),
+      offsetBottom: percent(Math.max(0, 100 - word.top - word.height)),
+      offsetEnd: percent(Math.max(0, 100 - word.left - word.width)),
+      width: percent(word.width),
+      height: percent(word.height),
+      contents: []
+    };
+    const link = word.link || card.link;
+    if (link) box.action = openLink(link, word.text);
+    if (color.back) {
+      box.backgroundColor = color.back;
+      box.cornerRadius = "8px";
+      box.justifyContent = "center";
+      box.contents.push({
+        type: "text",
+        text: word.text,
+        size: fontSize(word) + "px",
+        weight: "bold",
+        color: color.text,
+        align: "center",
+        adjustMode: "shrink-to-fit"
+      });
+    }
+    return box;
+  });
+
+  return {
+    type: "flex",
+    altText: card.notice || card.name || "傳給你一張圖片",
+    contents: {
+      type: "bubble",
+      size: "mega",
+      body: { type: "box", layout: "vertical", paddingAll: "0px", contents: [photo, ...words] }
+    }
+  };
+}
+
+function openLink(link, label) {
+  return { type: "uri", label: label.slice(0, 40), uri: toLink(link) };     // label 最多 40 個字
+}
+
+function percent(number) {
+  return Math.round(number * 10) / 10 + "%";
+}
+
+
+// ───── 7. 接上 LINE，傳出去 ─────
+
+const LINE_STATES = {
+  waiting:  { text: "正在接上 LINE…" },
+  ready:    { click: send },
+  noId:     { text: "還沒接上 LINE，先看樣子、試著改。" },
+  outside:  { text: "要在 LINE 裡面打開，才選得到朋友。", button: "用 LINE 打開", click: () => { location.href = "https://liff.line.me/" + LIFF_ID; } },
+  login:    { text: "在電腦上要先登入 LINE，才選得到朋友。", button: "登入 LINE", click: () => liff.login() },
+  off:      { text: "還不能選朋友。請到 LINE 後台的 LIFF 頁面，把 shareTargetPicker 打開；如果已經打開，就更新 LINE。", bad: true },
+  failed:   { text: "接不上 LINE。", bad: true }
+};
+let lineState = "waiting";
+
+async function connectLine() {
+  if (typeof LIFF_ID === "undefined" || !LIFF_ID) return "noId";
+  try {
+    await liff.init({ liffId: LIFF_ID });
+  } catch (error) {
+    LINE_STATES.failed.text = `接不上 LINE，檢查一下 cards.js 裡的 LIFF ID 和網路。（${error.message}）`;
+    return "failed";
+  }
+  if (!liff.isInClient() && liff.getOS() !== "web") return "outside";   // 手機，但不是從 LINE 打開
+  if (!liff.isLoggedIn()) return "login";
+  if (!liff.isApiAvailable("shareTargetPicker")) return "off";
+  return "ready";
+}
+
+async function send() {
+  try {
+    const result = await liff.shareTargetPicker([toLineMessage()]);
+    say(result ? "傳出去了。" : "沒有傳，你關掉了選朋友的畫面。");
+  } catch (error) {
+    say(`沒有傳出去，LINE 說：${error.message}`, true);
+  }
+}
+
+$("send").addEventListener("click", () => LINE_STATES[lineState].click());
+
+drawAll();
+lineState = await connectLine();
+drawBar();
+</script>
+</body>
+</html>
