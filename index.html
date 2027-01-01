@@ -171,7 +171,8 @@ const stay = n => (n >= 60 ? Math.floor(n / 60) + ' 分 ' : '') + n % 60 + ' 秒
 const tel = p => /^09\d\d.{3}\d{3}$/.test(p) ? `${p.slice(0, 4)}-${p.slice(4, 7)}-${p.slice(7)}` : p;
 const sum = (list, f) => list.reduce((n, x) => n + f(x), 0);
 const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
-const letter = i => (i > 25 ? 'A' : '') + String.fromCharCode(65 + i % 26);   // 第幾欄 → A、B、C
+const since = d => Math.floor((Date.now() - new Date(d)) / 864e5);             // 過了幾天
+const letter = i => (i > 25 ? letter(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + i % 26);   // 第幾欄 → A、B…Z、AA、AB
 const hours = e => (e.start_time || e.time || '').slice(0, 5) + (e.end_time || e.end ? '–' + (e.end_time || e.end).slice(0, 5) : '');
 const info = e => `${week(e.day)}${hours(e)}${e.place ? '，' + e.place : ''}`;
 const daysTo = e => Math.round((Date.parse(e.day) - Date.parse(today())) / 864e5);   // 還有幾天，今天是 0，辦完了是負的
@@ -340,7 +341,10 @@ function opened(r) {   // 打開分享連結拿到的東西：來幫忙的人有
     Object.assign(S, { page: 'team', ev: r.event.code, kind: r.kind });
   } else { D.host = r; Object.assign(S, { page: 'host', ev: '' }); }
 }
-async function setting(name, value) { await db('PATCH', 'settings?name=eq.' + name, { value }); D.set[name] = value; }
+async function setting(name, value) {   // 系統設定存一格，還沒有這一格就新增
+  await (name in D.set ? db('PATCH', 'settings?name=eq.' + name, { value }) : db('POST', 'settings', { name, value }, ',resolution=merge-duplicates'));
+  D.set[name] = value;
+}
 const helperOn = () => !!D.set.helper_seen && Date.now() - new Date(D.set.helper_seen) < 36e5;   // 寄信小幫手一小時內來過，就是還在工作
 const helperOld = () => helperOn() && +D.set.helper_v < 4;   // 接上的是舊版，看不懂以前活動的欄位
 const save = async (id, patch) => {   // 改一筆報名。志工和票務沒有登入，走他們專用的那條路
@@ -502,13 +506,20 @@ function home() {
   return h`<section class="hero"><div><div><h1>${spanBox(sum(live, e => inSpan(e)) ? `多了 ${sum(live, e => inSpan(e))} 筆報名` : spanDays === '0' ? '還沒有新的報名' : '沒有新的報名')}</h1><p>${live.length} 場活動，一共 ${n('people')} 人報名</p>
       <div class="line">${party && h`<a class="btn lime big" href="#${party.code}/door">今天有活動，開始報到</a>`}${next && h`<a class="btn ${!party && 'lime'} big" href="#${next.code}/tell">${md(next.day)} 還有 ${next.stats.unsure} 人沒回，去聯絡</a>`}${!party && !next && h`<a class="btn lime big" href="#new">新增活動</a>`}</div></div>
       <div class="bars" role="img" aria-label="最近 7 天每天的報名筆數：${days.map(x => x.join(' ')).join('，')}">${days.map(([d, c]) => h`<div><b class="n">${c}</b><i style="height:${Math.round(c / most * 96) + 4}px"></i>${d}</div>`)}</div></div></section>
-    <section class="pad">${!('trust_v1' in D.set) && h`<section class="box"><h2>還差一步：資料庫要更新</h2><p>把新的「資料庫.sql」整份貼進 Supabase 的 SQL Editor，按 Run 就好。已經有的名單不會不見。</p></section>`}${old.some(e => (sheeted(e) && e.sheets.some(x => x.rows == null)) || (e.back_from && e.back_from.rows == null) || (sheeted(e) && !webOf(e).at)) && helperNew()}<input class="in tall" type="search" autocomplete="off" aria-label="找人" data-in="find" value="${S.find}" placeholder="找人：打姓名或電話，看他報過哪幾場"><div id="found">${foundList()}</div>
+    <section class="pad">${!('trust_v1' in D.set) && h`<section class="box"><h2>還差一步：資料庫要更新</h2><p>把新的「資料庫.sql」整份貼進 Supabase 的 SQL Editor，按 Run 就好。已經有的名單不會不見。</p></section>`}${old.some(e => (sheeted(e) && e.sheets.some(x => x.rows == null)) || (e.back_from && e.back_from.rows == null) || (sheeted(e) && !webOf(e).at)) && helperNew()}${backupNote()}<input class="in tall" type="search" autocomplete="off" aria-label="找人" data-in="find" value="${S.find}" placeholder="找人：打姓名或電話，看他報過哪幾場"><div id="found">${foundList()}</div>
       <div class="cards">${live.map(eventCard)}<a class="more" href="#new">＋ 新增活動</a>${tries.length ? tries.map(e => h`<a class="more try" href="#${e.code}">演練還開著，按這裡繼續</a>`) : h`<button class="more try" data-do="tryNew"><span>先演練一場<small>用假的名單，從報名跑到辦完給你看</small></span></button>`}</div>
       ${seriesList().length > 0 && h`<h2>同一系列加總</h2><div class="chips">${seriesList().map(([t, n]) => h`<a class="chip go" href="#series/${encodeURIComponent(t)}">${t}，${n} 場</a>`)}</div>`}
       ${old.length > 0 && h`<h2>辦完的活動</h2><section class="box"><table class="tbl past"><tbody>${old.slice(0, S.past ? 1e3 : 12).map(pastRow)}</tbody></table>
         ${old.length > 12 && !S.past && h`<p><button class="btn" data-do="past">看全部 ${old.length} 場</button></p>`}</section>`}
       <p class="line phone"><a class="btn" href="#system">系統設定</a><button class="btn" data-do="logout">登出</button></p></section>`;
 }
+function backupNote() {   // 太久沒有備份、自動備份停了，總覽會提醒。備份完就不見
+  const last = D.set.backup_at, a = robot();
+  if (!real(D.events).length) return '';
+  return h`${!(since(last) < 7) && h`<section class="box"><div class="line wide"><div class="grow"><h2>${last ? `已經 ${since(last)} 天沒有備份了` : '還沒有備份過'}</h2><p class="dim" style="margin-top:4px">把所有活動的名單、回饋和流量存成一個 Excel，放到電腦或 NAS。</p></div><button class="btn go" data-do="backup">下載備份</button></div></section>`}
+    ${a && !(since(a.ok_at) < 2) && h`<section class="box"><div class="line wide"><div class="grow"><h2>自動備份${a.ok_at ? ` ${since(a.ok_at)} 天沒有成功了` : '還沒有成功過'}</h2><p class="dim" style="margin-top:4px">按「看紀錄」，把那一頁截圖給 Claude。修好以前，先自己下載一份。</p></div><div class="line">${a.url && h`<a class="btn" href="${a.url.replace(/\/runs\/.*/, '')}" target="_blank" rel="noopener">看紀錄</a>`}<button class="btn" data-do="backup">下載備份</button></div></div></section>`}`;
+}
+const robot = () => { try { return JSON.parse(D.set.auto_backup); } catch { return null; } };   // 每天自動備份的結果，是 GitHub 那邊寫進來的。還沒接上就是空的
 const seriesList = () => [...D.events.reduce((m, e) => e.series ? m.set(e.series, (m.get(e.series) || 0) + 1) : m, new Map())];   // 有哪幾個系列，各幾場
 const pastRow = e => h`<tr><th scope="row"><a href="#${e.code}"><b>${e.name}</b><small class="dim">${e.day.slice(0, 4)}/${md(e.day)}，${e.place}</small></a></th><td><b class="n">${e.stats.people}</b> 人報名${came(e) > 0 && h`<small class="dim">來了 ${came(e)} 人，${pct(e.stats.came, e.stats.people)}%</small>`}</td></tr>`;
 let typed = 0;
@@ -782,9 +793,14 @@ function system() {   // 系統設定：每一場活動都共用的
   const on = helperOn();
   return h`<section class="pad"><h1>系統設定</h1><div class="two">
     ${helperNew()}<section class="box"><h2>寄信小幫手：${on ? '已經接上' : '還沒接上'}</h2>${on ? h`<p>${at(D.set.helper_seen).split(' ')[1]} 來過，每 10 分鐘會來一次，幫你寄 Email、把試算表的名單帶進來。${D.set.helper_left && `今天還能寄 ${D.set.helper_left} 封。`}</p>` : helperHow()}<div class="line"><button class="btn ${!on && 'go'}" data-do="helper">複製寄信小幫手</button></div></section>
-    <section class="box"><h2>LINE 官方帳號：${D.set.line_id ? '已經填好' : '還沒接上'}</h2><p>填好之後，報名完成的畫面會出現「加 LINE，收入場券」。要不要出現，每一場可以在「設定」自己選。還沒有官方帳號就先空著，簡訊和 Email 照樣能用。</p><label class="f">官方帳號的 ID<input data-ch="line" value="${D.set.line_id}" placeholder="例如：@abc1234"></label>
+    ${backupSet()}<section class="box"><h2>LINE 官方帳號：${D.set.line_id ? '已經填好' : '還沒接上'}</h2><p>填好之後，報名完成的畫面會出現「加 LINE，收入場券」。要不要出現，每一場可以在「設定」自己選。還沒有官方帳號就先空著，簡訊和 Email 照樣能用。</p><label class="f">官方帳號的 ID<input data-ch="line" value="${D.set.line_id}" placeholder="例如：@abc1234"></label>
       ${'trust_v1' in D.set && h`<label class="f">帳號的名稱，要跟他加好友時看到的一樣<input data-ch="lineName" value="${D.set.line_name}"></label><label class="f">讓人放心的一句話<textarea data-ch="safe" style="min-height:84px;font-weight:400">${D.set.safe}</textarea></label><p class="dim">這一句會寫在報名表下面、報名完成的畫面和 LINE 裡。如果有活動要請人匯款，這一句要先改。</p>`}
       ${D.set.line_id && h`<div class="line"><button class="btn" data-do="linePoster">現場用的 LINE QR Code</button></div>`}</section></div></section>`;
+}
+function backupSet() {   // 系統設定的「備份」：自己下載的、每天自動的，上次各是什麼時候
+  const last = D.set.backup_at, a = robot();
+  return h`<section class="box"><h2>備份：${last ? `上次是 ${at(last)}` : '還沒有備份過'}</h2><p>把所有活動的報名名單、回饋和流量存成一個 Excel，自己放到電腦或 NAS。超過 7 天沒有備份，總覽會提醒你。裡面有姓名和電話，要放在只有你們看得到的地方。</p><div class="line"><button class="btn" data-do="backup">下載備份</button></div>
+    ${a ? h`<h2>每天自動備份：${at(a.at)} ${a.ok ? '成功' : '沒有成功'}</h2><p>${a.ok ? `${a.events} 場活動、名單 ${a.signups} 列、回饋 ${a.feedback} 份、流量 ${a.visits} 筆，都跟資料庫核對過。檔案在 GitHub 留 30 天。` : `${a.note || '原因還不清楚'}。${a.ok_at ? `上次成功是 ${at(a.ok_at)}。` : ''}`}</p>${a.url && h`<div class="line"><a class="btn" href="${a.url}" target="_blank" rel="noopener">${a.ok ? '看備份檔' : '看原因'}</a></div>`}` : h`<p class="dim">每天自動備份到 GitHub：還沒接上。</p>`}</section>`;
 }
 // 寄信小幫手的程式。後台會把網址、金鑰、通關密語先填好，貼到 script.google.com 就能用
 const HELPER = () => `// 活動報名中心的寄信小幫手：每 10 分鐘看一次有沒有要寄的 Email，把 Google 試算表的名單帶進來，也順便讓免費的資料庫不要睡著
@@ -1235,6 +1251,14 @@ const ACT = {   // 按鈕：data-do="名字" data-v="資料"
     await giveFile(`${t.name} ${today()}.xlsx`, xlsx(t.cols.map(c => c.t), t.rows.map(r => t.cols.map(c => (c.x || c.v)(r)))));
     toast(`下載好了，一共 ${t.rows.length} 筆`);
   },
+  async backup() {   // 所有活動存成一個 Excel，四張工作表。只有你自己的後台有，演練的假資料不放
+    if (!me || me.lead) return;
+    toast('正在整理，請等一下');
+    const no = 'not.like.try-*', [events, rows, back, visits] = await Promise.all([all(`events?select=*,stats&code=${no}&order=day,code`), all(`signups?event=${no}&order=id`), all(`feedback?event=${no}&order=id`), all(`visits?event=${no}&order=created_at,event,id`)]);
+    await giveFile(`活動報名中心備份 ${full(Date.now()).replace(':', '')}.xlsx`, workbook(backupSheets(events, rows, back, visits)));
+    await setting('backup_at', new Date().toISOString());
+    draw(); toast(`備份好了：${events.length} 場活動，名單 ${rows.length} 列。請放到電腦或 NAS`);
+  },
   print() {
     const e = now(), rows = D.signups.filter(inn).sort((a, b) => a.no.localeCompare(b.no, 'zh-Hant', { numeric: true }));
     $('#print').innerHTML = safe(h`<h1>${e.name}簽到表</h1><p>${info(e)}，共 ${rows.length} 筆、${people(rows)} 人</p>
@@ -1585,53 +1609,75 @@ document.addEventListener('keydown', ev => {   // 報到：打完末三碼按 En
 
 
 /* ========== 6. 下載 Excel ========== */
-// 直接組成 .xlsx，電話開頭的 0 才不會不見。.xlsx 其實就是一個 zip，裡面包六個小檔
-function xlsx(head, rows) {
-  const clean = v => String(v ?? '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '').replace(/[&<>]/g, esc);
+// 直接組成 .xlsx，電話開頭的 0 才不會不見。.xlsx 其實就是一個 zip，裡面包好幾個小檔
+const xlsx = (head, rows) => workbook([['資料', head, rows]]);   // 一個檔，一張工作表
+function workbook(sheets) {   // 一個檔，好幾張工作表。每一張寫成 [名稱, 標題, 資料]
+  const clean = v => String(v ?? '').slice(0, 32767).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '').replace(/[&<>]/g, esc);   // Excel 一格最多 32767 個字
   const cell = (v, i, n) => typeof v === 'number' ? `<c r="${letter(i)}${n}"><v>${v}</v></c>`
     : `<c r="${letter(i)}${n}" t="inlineStr"${n === 1 ? ' s="1"' : ''}><is><t xml:space="preserve">${clean(v)}</t></is></c>`;
-  const lines = [head, ...rows].map((r, n) => `<row r="${n + 1}">${r.map((v, i) => cell(v, i, n + 1)).join('')}</row>`).join('');
   const size = v => sum([...String(v ?? '')], c => c > '\xff' ? 2 : 1);   // 中文字算兩格寬
-  const cols = head.map((t, i) => `<col min="${i + 1}" max="${i + 1}" width="${Math.min(50, Math.max(size(t), ...rows.slice(0, 200).map(r => size(r[i]))) + 3)}" customWidth="1"/>`).join('');
 
   const O = 'http://schemas.openxmlformats.org/', M = O + 'spreadsheetml/2006/main', R = O + 'officeDocument/2006/relationships', P = O + 'package/2006/';
   const T = 'application/vnd.openxmlformats-officedocument.spreadsheetml.', font = 'sz val="12"/><name val="Microsoft JhengHei"/>', plain = 'numFmtId="0" borderId="0"';
+  const page = (head, rows) => {
+    const lines = [head, ...rows].map((r, n) => `<row r="${n + 1}">${r.map((v, i) => cell(v, i, n + 1)).join('')}</row>`).join('');
+    const cols = head.map((t, i) => `<col min="${i + 1}" max="${i + 1}" width="${Math.min(50, Math.max(size(t), ...rows.slice(0, 200).map(r => size(r[i]))) + 3)}" customWidth="1"/>`).join('');
+    return `<worksheet xmlns="${M}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+      <cols>${cols}</cols><sheetData>${lines}</sheetData><autoFilter ref="A1:${letter(head.length - 1)}${rows.length + 1}"/></worksheet>`;
+  };
+  const each = f => sheets.map(([name, head, rows], i) => f(i + 1, name, head, rows));   // 每一張工作表寫一次
   const files = {
     '[Content_Types].xml': `<Types xmlns="${P}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
       <Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${T}sheet.main+xml"/>
-      <Override PartName="/xl/worksheets/sheet1.xml" ContentType="${T}worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="${T}styles+xml"/></Types>`,
+      ${each(n => `<Override PartName="/xl/worksheets/sheet${n}.xml" ContentType="${T}worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="${T}styles+xml"/></Types>`,
     '_rels/.rels': `<Relationships xmlns="${P}relationships"><Relationship Id="r1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
-    'xl/workbook.xml': `<workbook xmlns="${M}" xmlns:r="${R}"><sheets><sheet name="資料" sheetId="1" r:id="r1"/></sheets></workbook>`,
-    'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${P}relationships"><Relationship Id="r1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="r2" Type="${R}/styles" Target="styles.xml"/></Relationships>`,
+    'xl/workbook.xml': `<workbook xmlns="${M}" xmlns:r="${R}"><sheets>${each((n, name) => `<sheet name="${name}" sheetId="${n}" r:id="r${n}"/>`).join('')}</sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${P}relationships">${each(n => `<Relationship Id="r${n}" Type="${R}/worksheet" Target="worksheets/sheet${n}.xml"/>`).join('')}<Relationship Id="r${sheets.length + 1}" Type="${R}/styles" Target="styles.xml"/></Relationships>`,
     'xl/styles.xml': `<styleSheet xmlns="${M}"><fonts count="2"><font><${font}</font><font><b/><${font}</font></fonts>
       <fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAFAF2"/></patternFill></fill></fills>
       <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf ${plain} fontId="0" fillId="0"/></cellStyleXfs>
       <cellXfs count="2"><xf ${plain} fontId="0" fillId="0" xfId="0"/><xf ${plain} fontId="1" fillId="2" xfId="0" applyFont="1" applyFill="1"/></cellXfs>
       <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
-    'xl/worksheets/sheet1.xml': `<worksheet xmlns="${M}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
-      <cols>${cols}</cols><sheetData>${lines}</sheetData><autoFilter ref="A1:${letter(head.length - 1)}${rows.length + 1}"/></worksheet>`
+    ...Object.fromEntries(each((n, name, head, rows) => [`xl/worksheets/sheet${n}.xml`, page(head, rows)]))
   };
-  return zip(files, T + 'sheet');
+  return zip(files, T + 'sheet', sheets.length > 1);   // 好幾張的比較大，壓小一點
 }
-function zip(files, type) {
+// 備份的四張工作表。前面是給人看的，後面英文的欄位照資料庫原樣放，萬一要把資料放回去才用得到。以後資料庫多了欄位，這裡會自己多出來
+function backupSheets(events, rows, back, visits) {
+  const ev = new Map(events.map(e => [e.code, e])), of = r => ev.get(r.event) || {}, by = new Map(rows.map(r => [r.id, r])), no = {};
+  rows.forEach(r => { r.phone ||= (by.get(r.lead) || {}).phone || ''; if (r.visit) no[r.visit] = r.no + (no[r.visit] ? '、' + no[r.visit] : ''); });   // 一起報名、留同一支電話的，第二位也寫上
+  const raw = (list, seen) => Object.keys(list[0] || {}).filter(k => !seen.split(' ').includes(k)).map(k => ({ t: k, v: r => r[k] && typeof r[k] === 'object' ? JSON.stringify(r[k]) : r[k] }));
+  const which = [{ t: '活動代碼', v: r => r.event }, { t: '日期', v: r => of(r).day }, { t: '活動', v: r => of(r).name }];
+  const sheet = (name, cols, list) => [name, cols.map(c => c.t), list.map(r => cols.map(c => (c.x || c.v)(r)))];
+  return [
+    sheet('活動', [{ t: '活動代碼', v: e => e.code }, { t: '日期', v: e => e.day }, { t: '活動', v: e => e.name }, { t: '時間', v: hours }, { t: '地點', v: e => e.place }, { t: '系列', v: e => e.series },
+      { t: '報名幾人', v: e => e.stats.people }, { t: '確定會來', v: e => e.stats.ok }, { t: '不來了', v: e => e.stats.off }, { t: '來了幾人', v: came }, { t: '看過網頁', v: e => e.stats.steps[0] }, { t: '洽詢', v: e => e.contact },
+      ...raw(events, 'code day name place series contact stats')], events),
+    sheet('報名名單', [...which, ...signupCols([], rows), { t: '從哪裡來', v: from }, ...raw(rows, 'event name phone people came came_at in_at memo answers email created_at no source version')], rows),
+    sheet('回饋', [...which, { t: '填的時間', v: r => full(r.created_at) }, { t: '誰填的', v: r => r.who }, ...[...new Set(back.flatMap(r => Object.keys(r.answers)))].map(q => ({ t: q, v: r => r.answers[q] || '' })), ...raw(back, 'event created_at who answers')], back),
+    sheet('流量', [...which, ...visitCols.slice(0, 4), { t: '走到哪一步', v: r => STEP[r.step - 1] }, { t: '報名編號', v: r => no[r.id] || '' }, { t: '機器人', v: r => r.bot ? '是' : '' }, ...raw(visits, 'event created_at source version device seconds step bot')], visits)
+  ];
+}
+async function zip(files, type, small) {
   const text = new TextEncoder(), bytes = (...list) => list.flatMap(([v, n]) => Array.from({ length: n }, (_, i) => v >>> 8 * i & 255));
   const table = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ n >>> 1 : n >>> 1; return n; });
   const check = data => { let c = -1; for (const b of data) c = table[(c ^ b) & 255] ^ c >>> 8; return ~c; };
+  const press = async data => { try { return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); } catch { return null; } };   // 舊的瀏覽器不會壓，就原樣放
   const body = [], index = [];
   let pos = 0;
   for (const [name, content] of Object.entries(files)) {
-    const n = text.encode(name), data = text.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + content.replace(/>\n\s+</g, '><'));
-    const about = bytes([20, 2], [2048, 2], [0, 4], [33, 2], [check(data), 4], [data.length, 4], [data.length, 4], [n.length, 2], [0, 2]);
-    body.push(new Uint8Array([80, 75, 3, 4, ...about]), n, data);
+    const n = text.encode(name), data = text.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + content.replace(/>\n\s+</g, '><')), tight = small && await press(data), put = tight || data;
+    const about = bytes([20, 2], [2048, 2], [tight ? 8 : 0, 4], [33, 2], [check(data), 4], [put.length, 4], [data.length, 4], [n.length, 2], [0, 2]);
+    body.push(new Uint8Array([80, 75, 3, 4, ...about]), n, put);
     index.push(new Uint8Array([80, 75, 1, 2, 20, 0, ...about, ...bytes([0, 6], [0, 4], [pos, 4])]), n);
-    pos += 30 + n.length + data.length;
+    pos += 30 + n.length + put.length;
   }
   const count = index.length / 2;
   return new Blob([...body, ...index, new Uint8Array([80, 75, 5, 6, ...bytes([0, 4], [count, 2], [count, 2], [sum(index, x => x.length), 4], [pos, 4], [0, 2])])], { type });
 }
-function giveFile(name, blob) {
+async function giveFile(name, blob) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = name.replace(/[\\/:*?"<>|]/g, ' ');
+  a.href = URL.createObjectURL(await blob); a.download = name.replace(/[\\/:*?"<>|]/g, ' ');
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
 }
