@@ -120,6 +120,7 @@ summary{padding:8px 0;font-weight:700}
 .gate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--pine)}.gate.light{background:var(--soft);align-items:flex-start}.gate>*{width:100%;max-width:560px}
 .gate>form,.ask{max-width:420px;padding:30px 28px;border-radius:16px;background:#fff;display:flex;flex-direction:column;gap:16px}.say{font-weight:700;color:var(--coral)}.say:empty{display:none}
 dialog{width:min(520px,calc(100vw - 24px));max-height:92vh;padding:0;border:0;border-radius:16px}dialog::backdrop{background:rgba(0,40,34,.6)}dialog:has(.ask){width:min(420px,calc(100vw - 24px))}.ask{white-space:pre-line}.ask img{width:100%;image-rendering:pixelated}
+#lost{position:fixed;left:0;right:0;top:0;z-index:8;padding:10px 16px;background:var(--coral);color:#fff;font-weight:700;text-align:center}#lost:empty{display:none}body:has(#lost:not(:empty)){padding-top:46px}
 #toast{position:fixed;right:24px;bottom:24px;z-index:9;max-width:calc(100vw - 24px);display:flex;align-items:center;gap:16px;padding:12px 20px;border-radius:14px;background:var(--ink);color:#fff;font-weight:700;box-shadow:0 8px 30px rgba(0,0,0,.28)}#toast:empty{display:none}#toast.bad{background:var(--coral)}#toast button{min-height:40px;padding:0 14px;border:0;border-radius:10px;background:var(--lime);color:var(--pine);font-weight:700}
 .busy{opacity:.55;pointer-events:none;transition:opacity .2s .2s}#print{display:none}
 
@@ -141,6 +142,7 @@ dialog{width:min(520px,calc(100vw - 24px));max-height:92vh;padding:0;border:0;bo
 <body>
 <div id="app"></div>
 <dialog id="box"></dialog>
+<div id="lost" role="status"></div>
 <div id="toast" role="status"></div>
 <div id="print"></div>
 <script src="signup.js"></script>
@@ -277,7 +279,7 @@ function keep(d, long) {   // long：記住我
   me = { access_token: d.access_token, refresh_token: d.refresh_token };
   try { (long ?? localStorage.ec_login ? localStorage : sessionStorage).ec_login = JSON.stringify(me); } catch {}   // 瀏覽器不給存就算了，關掉要重新登入
 }
-function leave() { me = null; localStorage.removeItem('ec_login'); sessionStorage.removeItem('ec_login'); }
+function leave() { me = null; lost(false); localStorage.removeItem('ec_login'); sessionStorage.removeItem('ec_login'); }
 const renew = () => renewing ||= (async () => {      // 登入一小時會過期，自動換一張新的
   const s = saved();
   if (!s) return false;
@@ -310,8 +312,16 @@ async function all(path, most = 1e5) {   // 資料庫一次最多給 1000 列，
   do { page = await db('GET', `${path}&limit=1000&offset=${out.length}`); out.push(...page); } while (page.length === 1000 && out.length < most);
   return out;
 }
-async function load() {
-  D.at = Date.now();
+async function load() {   // 重新拿資料。拿不到、或等了 10 秒還沒來，畫面最上面會寫資料停在幾點
+  const mine = D.at = Date.now(), slow = setTimeout(() => mine === D.at && lost(true), 1e4);
+  try { await fetchAll(); D.ok = mine; lost(false); } catch (e) { if (mine === D.at) lost(true); throw e; } finally { clearTimeout(slow); }
+}
+function lost(on) {
+  D.lost = on && !!D.ok && !!(me || S.page === 'team' || S.page === 'host');   // 還沒登入、第一次就打不開的，原本就有別的訊息
+  const text = D.lost ? `連線中斷，資料停在 ${at(D.ok).split(' ')[1]}。連上會自動更新` : '';
+  if ($('#lost').textContent !== text) $('#lost').textContent = text;
+}
+async function fetchAll() {
   if (S.page === 'team' || S.page === 'host') return opened(await EC.call('share_view', { link: S.key, pass: S.pass }));   // 拿連結進來的人，只拿得到那一場
   if (me.lead) {
     const r = await EC.call('share_view', { link: S.key, pass: S.pass });
@@ -353,7 +363,7 @@ const save = async (id, patch) => {   // 改一筆報名。志工和票務沒有
   if (!r.ok) throw new Error(r.message);
 };
 async function refresh() {   // 自己更新：報到、志工、票務的畫面 15 秒一次，演練 5 秒一次，其他一分鐘一次。正在打字、開著小視窗的時候不打擾
-  const team = S.page === 'team', guest = team || (S.page === 'host' && D.host.ok), wait = me && now() && isTry(now()) ? 4e3 : team || ['door', 'gate'].includes(S.page) ? 13e3 : 55e3;
+  const team = S.page === 'team', guest = team || (S.page === 'host' && D.host.ok), wait = me && now() && isTry(now()) ? 4e3 : team || D.lost || ['door', 'gate'].includes(S.page) ? 13e3 : 55e3;
   const busy = () => { const el = document.activeElement; return document.hidden || trial.on || Date.now() < pressed || !(me || guest) || !(guest || S.page === 'home' || S.page in PAGE) || S.page === 'set' || $('dialog[open]') || (/INPUT|SELECT|TEXTAREA/.test(el.tagName) && !(el.dataset.in === 'q' && !S.typing)); };
   if (busy() || Date.now() - (D.at || Date.now()) < wait) return;
   const old = new Map(D.events.map(e => [e.code, e.stats.signups]));
@@ -407,13 +417,17 @@ function mark(r) {   // 會不會來：還沒回的直接按，回過的用選�
   return h`<select aria-label="${r.name}會不會來" class="mark ${r.status}" data-ch="status" data-v="${r.id}">${opts(statusList(now()), r.status)}</select>`;
 }
 const people = rows => sum(rows, r => inn(r) ? r.people : 0);
+const totalOf = rows => {   // 名單下面的合計，算法跟總覽一樣：取消、候補、現場加入的分開寫
+  const good = rows.filter(r => inn(r) && r.source !== '現場'), off = k => sum(rows, r => r.status === k ? r.people : 0), walk = sum(rows, r => r.source === '現場' ? r.came || 0 : 0);
+  return `有效 ${slips(good)} 筆 ${people(good)} 人，取消 ${off('off')} 人，候補 ${off('wait')} 人${rows.some(r => r.source === undefined) ? '' : `，現場加入 ${walk} 人`}`;   // 給主辦單位看的名單沒有寫來源，就不列現場
+};
 const match = (r, words) => words.join(' ').toLowerCase().includes(S.q.trim().toLowerCase());
 
 const ONLY = k => r => k === 'all' || (k === 'came' ? r.came != null : k === 'first' ? r.status === 'new' && !r.sure_at : k === 'sure' ? r.status === 'new' && !!r.sure_at : k === 'none' ? r.came == null && inn(r) : r.status === k);   // 名單上面的篩選
 const TABLES = {   // 有哪幾張表：名稱、欄位、資料、右下角的合計
   list() {
     const rows = D.signups.filter(r => ONLY(S.only)(r) && match(r, [r.no, oldNo(r), r.name, telOf(r), tel(telOf(r)), r.email, r.memo, ...Object.values(r.answers)]));
-    return { name: now().name + '報名名單', cols: signupCols(now().questions, D.signups, !!me), rows, total: `${slips(rows)} 筆，${people(rows)} 人` };
+    return { name: now().name + '報名名單', cols: signupCols(now().questions, D.signups, !!me), rows, total: totalOf(rows) };
   },
   sum() {
     const rows = D.visits.filter(r => (S.only === 'all' || r.step === +S.only) && (!S.src || from(r) === S.src)), no = {};
@@ -422,7 +436,7 @@ const TABLES = {   // 有哪幾張表：名稱、欄位、資料、右下角的�
   },
   hostList() {
     const d = D.host, rows = d.signups.filter(r => match(r, [r.name, telOf(r), tel(telOf(r))])), ask = d.questions.filter(q => d.full_phone || q.q !== 'LINE ID');
-    return { name: d.name + '報名名單', cols: signupCols(ask, d.signups), rows, total: `${slips(rows)} 筆，${people(rows)} 人` };
+    return { name: d.name + '報名名單', cols: signupCols(ask, d.signups), rows, total: totalOf(rows) };
   },
   hostDays() {
     let n = 0;
@@ -1167,7 +1181,13 @@ function recount() {   // 改完名單，上面的數字馬上跟著變
 }
 async function change(ids, patch, text) {   // 改一位，或一起報名的好幾位，改完可以復原。每一位要改的不一樣，patch 就寫成 r => ({...})
   const rows = [ids].flat().map(row), next = rows.map(r => typeof patch === 'function' ? patch(r) : patch), before = rows.map((r, i) => Object.fromEntries(Object.keys(next[i]).map(k => [k, r[k]])));
-  const put = async list => { for (const [i, r] of rows.entries()) await save(r.id, list[i]); };
+  const put = async list => {
+    try { for (const [i, r] of rows.entries()) await save(r.id, list[i]); } catch (e) {
+      if (rows.length < 2) throw e;
+      load().then(draw, () => {});   // 一位一位存的，存到一半斷線，就重新拿一次，看到的才是真的
+      throw new Error(`${e.message === 'Failed to fetch' ? '連不上資料庫' : e.message}。${names(rows)}可能只存了一部分，請再看一次`);
+    }
+  };
   await put(next);
   if (now().confirm) {   // 要先確認的活動：期限、遞補是資料庫在算，改完重新拿一次
     if (me) await db('POST', 'rpc/tidy', { ev: S.ev });
@@ -1249,7 +1269,7 @@ const ACT = {   // 按鈕：data-do="名字" data-v="資料"
   async excel() {
     const t = table();
     await giveFile(`${t.name} ${today()}.xlsx`, xlsx(t.cols.map(c => c.t), t.rows.map(r => t.cols.map(c => (c.x || c.v)(r)))));
-    toast(`下載好了，一共 ${t.rows.length} 筆`);
+    toast(`下載好了，共 ${t.rows.length} 列`);
   },
   async backup() {   // 所有活動存成一個 Excel，四張工作表。只有你自己的後台有，演練的假資料不放
     if (!me || me.lead) return;
@@ -1892,7 +1912,7 @@ async function openShare(pass) {
   S.pass = pass;
   if (d.ok && pass) try { localStorage['ec_pass_' + S.key] = pass; } catch {}
   if (d.ok && d.kind === 'lead') { me = { lead: d.event.code }; S.page = ''; return route(); }   // 單場負責人：跟後台一樣的畫面，只有這一場
-  opened(d); D.at = Date.now();
+  opened(d); D.at = Date.now(); if (d.ok) D.ok = D.at;
   if (S.page === 'team') S.tab = TEAM[d.kind][d.kind === 'team' && d.event.day === today() ? 1 : 0];
   draw();
 }
